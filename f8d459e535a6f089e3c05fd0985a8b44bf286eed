@@ -1,0 +1,64 @@
+=== FILE split_app/paid.py
+"""split paid: writes down that somebody paid an amount for something."""
+
+import re
+
+from split_app.common import SplitError, add_payment, format_amount
+
+USAGE = "Use it like this: split paid Ana 30 pizza --for Ben,Cleo."
+
+
+def run(words):
+    name, amount, what, for_word = _parse(words)
+    cents = _to_cents(amount)
+    by = _to_name(name)
+    for_names = None if for_word is None else [_to_name(part) for part in for_word.split(",")]
+
+    payment = add_payment(by, cents, what, for_names)
+
+    line = f"{payment['by']} paid {format_amount(payment['cents'])} for {payment['what']}"
+    if payment["for"] is not None:
+        line += f" ({', '.join(payment['for'])})"
+    return [line + "."]
+
+
+def _parse(words):
+    """Return the name, the amount, what it was for and the word after --for, or None."""
+    for_word = None
+    if "--for" in words:
+        at = words.index("--for")
+        if at + 1 == len(words):
+            raise SplitError(USAGE)
+        for_word = words[at + 1]
+        if not for_word.strip() or for_word.startswith("--"):
+            raise SplitError(USAGE)
+        words = words[:at] + words[at + 2:]
+
+    if len(words) < 3 or any(word.startswith("--") for word in words):
+        raise SplitError(USAGE)
+    name, amount, *rest = words
+    what = _clean(" ".join(rest))
+    if not what:
+        raise SplitError(USAGE)
+    return name, amount, what, for_word
+
+
+def _to_cents(amount):
+    if re.fullmatch(r"[0-9]+(\.[0-9]{1,2})?", amount):
+        euros, _, decimals = amount.partition(".")
+        cents = int(euros + decimals.ljust(2, "0"))
+        if cents > 0:
+            return cents
+    raise SplitError(f"{amount} is not an amount.")
+
+
+def _to_name(text):
+    name = _clean(text)
+    if not name or "," in name:
+        raise SplitError("A name can't be empty or have a comma in it.")
+    return name
+
+
+def _clean(text):
+    return " ".join(text.split())
+=== END

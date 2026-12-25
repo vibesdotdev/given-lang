@@ -1,0 +1,1067 @@
+=== FILE tester.json
+{
+  "setup": ["npm install --no-package-lock --no-audit --no-fund"],
+  "run": "CHROME=\"$(command -v google-chrome)\" node main.js",
+  "steps": "A check is a list of steps, done one after the other. It ends at the first step that fails. A step is a JSON object; \"do\" says what it does. A key that is not described here, or a value of the wrong kind, makes the check unusable. Keys are optional unless it says otherwise.\n\nALL CHECKS SHARE ONE RUNNING APP\nAbout 6 checks are tried at the same time, and what they add stays there. So put {n} into every plant's name, look only at your own plants, and never expect a certain number of plants in all or that yours is the very last one.\n\nWORDS IN BRACES, usable in every text of a step\n{n}: 7 small letters and digits, different for every check, the same all through one. \"Fern {n}\" is therefore 12 characters long.\n{i}: inside \"repeat\" and \"together\": the number of the round, from 1.\n{a*60}: the character before the star, that many times: here 60 letters a. \"{n}{a*53}\" is a name of exactly 60 characters.\n{today}: the current day as YYYY-MM-DD, in the time zone of this computer, which is also the server's.\n{secret}: the secret that the app was started with. This app has none, so it is not needed.\n{text}: only in what is expected of an answer, and only as a whole value: any text that is not empty.\n{name}: whatever an earlier step kept under that name, see \"keep\". Alone in a text, it stands for the kept value itself, also when that is null or a number.\nAny other word in braces makes the step unusable. To send broken JSON, write for example \"{\\\"name\\\": \" and not \"{oops}\". Other braces stay as they are.\n\nPEOPLE\n\"who\" is the name of a person at a browser, any text. Everybody has a browser of their own, with its own memory, apart from all others. Without \"who\" it is always one and the same further person. The name is only for telling them apart; it is not typed into the page. Somebody has to \"open\" the page before doing or seeing anything else.\n\nWHERE\n\"in_entry\": \"Fern {n}\" looks only inside the list item whose level 2 heading is exactly this. There has to be exactly one, otherwise the step fails, also with \"times\": 0.\n\"in_form\": \"Add\" looks only inside the form that has a button with exactly this on it. There has to be exactly one.\nUse one of them or neither; without them it is the whole page.\n\nHOW THINGS ARE FOUND\nOnly what is visible counts. Headings, buttons, labels, messages and entries are compared whole, with capital and small letters as given; several spaces or line breaks count as one space. A button is found by the text on it, a field by its label, a message is something with role=\"alert\".\n\nSTEPS OF A PERSON\n\n{\"do\": \"open\", \"who\": \"Ana\", \"path\": \"/\", \"phone\": true}\nOpens the page. If this person has it open already, it is closed first and opened again in the same browser, which still remembers what it was told to. \"path\" is \"/\" if left out. \"phone\": true makes this person's browser a telephone with a touch screen 360px wide; it is given at the first opening and stays so. Otherwise it is a window of 1280 by 800. Fails if no page comes within 5 seconds or its status is not 200.\n\n{\"do\": \"type\", \"who\": \"Ana\", \"field\": \"Your name\", \"text\": \"Ana\"}\nClicks into the field, removes what is in it and types the text key by key, so that a limit on the length works as it does for people. \"text\" is required; \"\" only empties the field. Without \"field\", the text is typed where the cursor is, in addition to what is there; this fails if the cursor is in no field. May have \"in_entry\" or \"in_form\". Fails if there is not exactly one such field that can be used within 5 seconds. It does not check what is in the field afterwards; use \"see\" for that.\n\n{\"do\": \"press\", \"who\": \"Ana\", \"button\": \"Water\", \"in_entry\": \"Fern {n}\"}\n{\"do\": \"press\", \"who\": \"Ana\", \"key\": \"Enter\"}\nPresses a button, or a key of the keyboard where the cursor is (\"Enter\", \"Tab\", \"Backspace\", \"Shift+Tab\" and so on). Exactly one of \"button\" and \"key\" is required. With \"button\", \"in_entry\" or \"in_form\" is possible; it waits up to 5 seconds until the button can be pressed and fails if there is none, more than one, or it stays disabled or covered. It does not wait for what comes of it; use \"see\" for that before asking the server.\n\n{\"do\": \"offline\", \"who\": \"Ana\", \"on\": true}\nCuts this person's browser off from the network, so that the server can't be reached; \"on\": false connects it again. \"on\" is required. Others are not affected. The page stays open.\n\n{\"do\": \"see\", \"who\": \"Ana\", \"in_entry\": \"Fern {n}\", \"text\": \"Last watered: Ana, today\"}\nLooks at what is on the page. It looks again and again until it is as described, and fails if that takes more than 5 seconds. Exactly one of these is required:\n- \"text\": \"Kitchen\" - this is somewhere in the visible text, also as part of a longer one. What is typed into fields does not belong to the text.\n- \"texts\": [\"Fern {n}\", \"Cactus {n}\"] - all of these are in the visible text, in this order from top to bottom, each after the end of the one before; other things may stand between them. This is how to check the order of plants or of the parts of the page.\n- \"heading\": \"Plants\" - a heading. \"level\": 1 also asks for its level.\n- \"button\": \"Add\" - a button.\n- \"field\": \"Plant\" - a field with this label. \"value\": \"Fern\" also asks that exactly this is in it (\"\" for empty), \"focused\": true that the cursor is in it.\n- \"message\": \"Who are you?\" - a message. \"message\": true means any message that is not empty.\n- \"entry\": \"Fern {n}\" - a list item whose level 2 heading is exactly this.\n- \"title\": \"Plants\" - the title of the page in the browser, whole.\nAlso possible:\n- \"times\": 1 - it is there exactly this many times; \"times\": 0 means it is not there. Without it, once or more is right. \"title\" and \"texts\" are there once or not at all.\n- \"for\": 6 - after it has become right, it also has to stay right for this many seconds, at most 30. Use this for \"nothing changes\".\n- \"who\": [\"Ana\", \"Ben\"] - looks at the pages of all of them and counts them together. With \"times\": 1 this says that exactly one of them has got it, no matter who.\nBe careful with \"times\": 0: it is right at once on a page that has not finished loading or has not reacted yet. First look at something that has to be there.\nExamples:\n{\"do\": \"see\", \"who\": \"Ben\", \"in_form\": \"Add\", \"message\": \"There is a Fern {n} already.\"}\n{\"do\": \"see\", \"who\": \"Ben\", \"field\": \"Place\", \"value\": \"Kitchen\", \"focused\": true}\n{\"do\": \"see\", \"who\": \"Ben\", \"entry\": \"Fern {n}\", \"times\": 1, \"for\": 3}\n{\"do\": \"see\", \"who\": \"Ben\", \"in_entry\": \"Fern {n}\", \"message\": true, \"times\": 0}\nHTML in a name that is not carried out is seen like this: {\"do\": \"see\", \"entry\": \"<b>Fern {n}</b>\"}\n\n{\"do\": \"measure\", \"who\": \"Ana\", \"button\": true, \"min_height\": 44, \"background\": \"#2F6B3F\", \"color\": \"#FFFFFF\"}\nLooks at how things look. It waits up to 5 seconds until everything is as described. Exactly one of these is required, and at least one such thing has to be there; if there are several, all of them have to be right:\n- \"page\": true - the page as a whole.\n- \"button\", \"field\", \"heading\", \"message\", \"entry\": found as in \"see\", or true for all of that kind. May have \"in_entry\" or \"in_form\".\nWhat can be asked, at least one:\n- \"color\": \"#1F3326\" - the colour that most letters in it are written in. Colours are always # and six digits.\n- \"background\": \"#F3F8F1\" - the colour behind it; for the page, the colour at its left edge.\n- \"min_text\": 16 - no writing in it, also in fields, is smaller than this many px.\n- \"min_height\": 44 - it is at least this many px high.\nOnly with \"page\":\n- \"fits\": true - nothing has to be scrolled sideways, and no button, field or heading sticks out at the sides.\n- \"min_gap\": 24 - there are at least this many px between any two entries of the list, beside or below each other. Needs at least two entries. An entry reaches as far as its own background, frame or shadow, or, if it has none, as far as what is in it.\n- \"still\": true - nothing is being animated.\n- \"own_address_only\": true - since it was opened, the page has asked for nothing from any other address than the app's.\n\"fits\", \"still\" and \"own_address_only\" are also right for an empty page, so look at something that has to be there first.\n\nSTEPS OF ANOTHER PROGRAM\n\n{\"do\": \"ask\", \"method\": \"POST\", \"path\": \"/plants\", \"json\": {\"name\": \"Fern {n}\", \"place\": \"Kitchen\"}, \"status\": 201, \"equals\": {\"plant\": {\"id\": \"{text}\", \"name\": \"Fern {n}\", \"place\": \"Kitchen\", \"wateredBy\": null, \"wateredOn\": null, \"watered\": \"never\"}}, \"keep\": {\"id\": \"plant.id\"}}\nSends one request to the server, once, without a browser, and looks at the answer. It has no \"who\". Fails if there is no whole answer within 5 seconds.\nWhat is sent:\n- \"path\": required, starts with \"/\".\n- \"method\": in capital letters, \"GET\" if left out.\n- \"json\": any JSON value, sent as the body. Or \"body\": a text that is sent exactly as it is, for things that are not proper JSON or too long, for example \"{a*10001}\". Not both.\n- \"headers\": {\"Content-Type\": \"text/plain\"}. With a body, Content-Type is application/json unless given here; null leaves a header out.\nWhat is expected of the answer; \"status\" is required, and everything given has to be right:\n- \"status\": 201 - exactly this.\n- \"equals\": the answer is JSON and exactly this, with nothing more and nothing less. The order of the keys in an object does not matter, that of a list does.\n- \"includes\": the answer is JSON and has at least this in it: objects may have further keys, lists may have further items before, between and after, but those given have to be there in this order.\n- \"counts\": [{\"piece\": {\"name\": \"Fern {n}\"}, \"times\": 1, \"keep\": {\"id\": \"id\"}}] - so many objects, anywhere in the JSON answer, include the piece. \"piece\" (an object) and \"times\" are required; 0 means there is none. \"keep\" here takes from the first one found.\n- \"contains\": [\"Your name\"] - all of these texts are in the raw answer. \"contains_not\": [\"https://\"] - none of these is.\n- \"gives_headers\": {\"Content-Type\": \"text/html\", \"Set-Cookie\": null} - the header has this in it, regardless of capital letters; null means that it is not there.\n- \"keep\": {\"id\": \"plant.id\"} - keeps something from the JSON answer under a name for later steps, here as {id}. On the right is the way to it, with dots; items of lists are numbered from 0, as in \"plants.0.id\". Fails if there is nothing. Names are letters, digits and _, beginning with a letter, and not n, i, today, secret or text. Keeping under the same name again replaces it.\nExamples:\n{\"do\": \"ask\", \"method\": \"POST\", \"path\": \"/plants/{id}/water\", \"json\": {\"person\": \"Ben\"}, \"status\": 409, \"equals\": {\"error\": {\"code\": \"already_watered\", \"message\": \"Ana watered it today already.\"}}}\n{\"do\": \"ask\", \"path\": \"/plants\", \"status\": 200, \"includes\": {\"plants\": [{\"name\": \"Fern {n}\"}, {\"name\": \"Cactus {n}\"}]}}\n\nSTEPS ABOUT OTHER STEPS\n\n{\"do\": \"repeat\", \"times\": 3, \"steps\": [{\"do\": \"ask\", \"method\": \"POST\", \"path\": \"/plants\", \"json\": {\"name\": \"Fern {i} {n}\", \"place\": \"Hall\"}, \"status\": 201}]}\nDoes all the steps in order, so many times, 1 to 100. Both keys are required.\n\n{\"do\": \"together\", \"times\": 5, \"steps\": [{\"do\": \"ask\", \"method\": \"POST\", \"path\": \"/plants/{id}/water\", \"json\": {\"person\": \"Person {i}\"}, \"status\": 200}]}\nStarts all the steps at the very same moment and waits until all have ended. \"steps\" is required. \"times\", 1 to 100, starts each of them so many times, all at once; it is 1 if left out. Fails if one of the steps fails. The steps can be those of different people, such as two who press \"Water\"; one person should have only one step in it. \"restart\" and another \"together\" can't be in it.\nWhen it isn't known which request gets which answer, leave \"status\" out of the \"ask\" - it may be missing only inside \"together\" - and say with \"outcomes\" what has to come out of all of them:\n{\"do\": \"together\", \"times\": 5, \"steps\": [{\"do\": \"ask\", \"method\": \"POST\", \"path\": \"/plants/{id}/water\", \"json\": {\"person\": \"Person {i}\"}}], \"outcomes\": [{\"times\": 1, \"status\": 200, \"keep\": {\"winner\": \"plant.wateredBy\"}}, {\"times\": 4, \"status\": 409, \"equals\": {\"error\": {\"code\": \"already_watered\", \"message\": \"{winner} watered it today already.\"}}}]}\nEach outcome says how many of the answers fit it, exactly \"times\", or 1 if left out. It can have everything that \"ask\" can expect of an answer. They are looked at in order, and what one keeps, from the first answer that fits, can be used in the next.\nWhen people press at the same moment on their pages, find out from the server who was first, and then look at the pages:\n{\"do\": \"see\", \"who\": [\"Ana\", \"Ben\"], \"in_entry\": \"Fern {n}\", \"message\": true, \"times\": 1}\n{\"do\": \"ask\", \"path\": \"/plants\", \"status\": 200, \"counts\": [{\"piece\": {\"name\": \"Fern {n}\"}, \"times\": 1, \"keep\": {\"winner\": \"wateredBy\"}}]}\n{\"do\": \"see\", \"who\": [\"Ana\", \"Ben\"], \"in_entry\": \"Fern {n}\", \"text\": \"Last watered: {winner}, today\", \"times\": 2}\n\nSTEPS ABOUT THE APP AS A WHOLE\n\n{\"do\": \"restart\"}\nStops the app and starts it again with everything that it saved, and waits until it can be used. Pages that are open stay open. Checks with this step are tried one at a time after all others.\n\n{\"do\": \"untouched\"}\nDoes nothing itself, but a check that has it is tried before all others, one at a time, while the app is as it was when it was started and nobody has added a plant. Use it as the first step to look at the empty list, for example \"No plants yet.\". Such a check must not add anything.\n\nWHAT CAN'T BE TRIED\nThe day of the server can't be changed, so \"yesterday\" and \"2 days ago\" can't be reached. The app's file, its environment variables, what it writes to its output and how it ends can't be seen; that things are saved is seen with \"restart\".\n\nA GOOD CHECK\nEvery check should look at least once at something that is there only if the app did its work: a text on the page or the content of an answer, not only a status or the absence of something. Example:\n[{\"do\": \"ask\", \"method\": \"POST\", \"path\": \"/plants\", \"json\": {\"name\": \"Fern {n}\", \"place\": \"Kitchen\"}, \"status\": 201}, {\"do\": \"open\", \"who\": \"Ana\"}, {\"do\": \"open\", \"who\": \"Ben\"}, {\"do\": \"type\", \"who\": \"Ana\", \"field\": \"Your name\", \"text\": \"Ana\"}, {\"do\": \"press\", \"who\": \"Ana\", \"button\": \"Water\", \"in_entry\": \"Fern {n}\"}, {\"do\": \"see\", \"who\": \"Ana\", \"in_entry\": \"Fern {n}\", \"text\": \"Last watered: Ana, today\"}, {\"do\": \"see\", \"who\": \"Ben\", \"in_entry\": \"Fern {n}\", \"text\": \"Last watered: Ana, today\"}]"
+}
+=== FILE .gitignore
+node_modules/
+=== FILE package.json
+{
+  "name": "plants-tester",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.56.1"
+  }
+}
+=== FILE main.js
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { chromium } from 'playwright-core';
+import { tryCheck } from './check.js';
+import { standIn } from './nothing.js';
+
+const AT_ONCE = 6;
+const UNTRIED = 'the tester ended before this check was tried';
+
+const { GIVEN_CHECKS, GIVEN_RESULTS, GIVEN_NOTHING, CHROME } = process.env;
+const { places, opens, checks } = JSON.parse(readFileSync(GIVEN_CHECKS, 'utf8'));
+const folder = dirname(resolve(GIVEN_RESULTS));
+
+const results = checks.map(({ id }) => ({ id, ok: false, why: UNTRIED, broken: true }));
+const save = () => writeFileSync(GIVEN_RESULTS, JSON.stringify({ results }, null, 2));
+
+function has(steps, name) {
+  return Array.isArray(steps) && steps.some((step) => step?.do === name || has(step?.steps, name));
+}
+
+async function tryAll(numbers, atOnce, tools) {
+  const waiting = [...numbers];
+  const worker = async () => {
+    while (waiting.length > 0) {
+      const number = waiting.shift();
+      results[number] = await tryCheck(checks[number], number, tools);
+      save();
+    }
+  };
+  await Promise.all(Array.from({ length: atOnce }, worker));
+}
+
+save();
+try {
+  const place = places.find(({ name, at }) => name === opens || at === opens);
+  if (!place) throw new Error(`no place is called ${JSON.stringify(opens)}`);
+  if (GIVEN_NOTHING) await standIn(places);
+
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const tools = { browser, base: place.at, folder };
+
+  const groups = { first: [], middle: [], last: [] };
+  checks.forEach(({ steps }, number) => {
+    const group = has(steps, 'untouched') ? 'first' : has(steps, 'restart') ? 'last' : 'middle';
+    groups[group].push(number);
+  });
+  await tryAll(groups.first, 1, tools);
+  await tryAll(groups.middle, AT_ONCE, tools);
+  await tryAll(groups.last, 1, tools);
+  await browser.close();
+} catch (error) {
+  console.error(error);
+  for (const result of results) {
+    if (result.why === UNTRIED) result.why = `${UNTRIED}: ${error.stack}`;
+  }
+}
+save();
+process.exit(0);
+=== FILE trouble.js
+/** The app did not do what the step asks for. */
+export class Failed extends Error {}
+
+/** The step itself can't be understood. */
+export class Unusable extends Error {}
+=== FILE steps.js
+import { Unusable } from './trouble.js';
+
+const RESERVED = ['n', 'i', 'today', 'secret', 'text'];
+
+const isString = (value) => typeof value === 'string';
+const isText = (value) => isString(value) && value.trim() !== '';
+const isTexts = (value) => Array.isArray(value) && value.length > 0 && value.every(isText);
+const isTextOrTrue = (value) => value === true || isText(value);
+const isTrue = (value) => value === true;
+const isFlag = (value) => typeof value === 'boolean';
+const isCount = (value) => Number.isInteger(value) && value >= 0;
+const isRounds = (value) => isCount(value) && value >= 1 && value <= 100;
+const isSize = (value) => Number.isFinite(value) && value >= 0;
+const isSeconds = (value) => isSize(value) && value <= 30;
+const isColor = (value) => isString(value) && /^#[0-9a-f]{6}$/i.test(value);
+const isPath = (value) => isString(value) && value.startsWith('/');
+const isMethod = (value) => isString(value) && /^[A-Z]+$/.test(value);
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isList = (value) => Array.isArray(value) && value.length > 0;
+const isAnything = () => true;
+const isHeaders = (value) =>
+  isObject(value) && Object.values(value).every((header) => header === null || isString(header));
+const isKeep = (value) =>
+  isObject(value) &&
+  Object.entries(value).every(
+    ([name, way]) => /^[a-z]\w*$/i.test(name) && !RESERVED.includes(name) && isText(way),
+  );
+
+const WHERE = { in_entry: isText, in_form: isText };
+
+const ANSWER = {
+  status: isCount,
+  equals: isAnything,
+  includes: isAnything,
+  counts: isList,
+  contains: isTexts,
+  contains_not: isTexts,
+  gives_headers: isHeaders,
+  keep: isKeep,
+};
+
+const LOOKS = {
+  color: isColor,
+  background: isColor,
+  min_text: isSize,
+  min_height: isSize,
+};
+
+const PAGE_LOOKS = {
+  fits: isTrue,
+  min_gap: isSize,
+  still: isTrue,
+  own_address_only: isTrue,
+};
+
+const STEPS = {
+  open: { keys: { who: isText, path: isPath, phone: isFlag } },
+  type: { keys: { who: isText, field: isText, text: isString, ...WHERE }, needs: ['text'] },
+  press: {
+    keys: { who: isText, button: isText, key: isText, ...WHERE },
+    oneOf: ['button', 'key'],
+  },
+  offline: { keys: { who: isText, on: isFlag }, needs: ['on'] },
+  see: {
+    keys: {
+      who: (value) => isText(value) || isTexts(value),
+      ...WHERE,
+      text: isText,
+      texts: isTexts,
+      heading: isText,
+      level: isCount,
+      button: isText,
+      field: isText,
+      value: isString,
+      focused: isFlag,
+      message: isTextOrTrue,
+      entry: isText,
+      title: isText,
+      times: isCount,
+      for: isSeconds,
+    },
+    oneOf: ['text', 'texts', 'heading', 'button', 'field', 'message', 'entry', 'title'],
+    goesWith: { level: 'heading', value: 'field', focused: 'field' },
+  },
+  measure: {
+    keys: {
+      who: isText,
+      ...WHERE,
+      page: isTrue,
+      button: isTextOrTrue,
+      field: isTextOrTrue,
+      heading: isTextOrTrue,
+      message: isTextOrTrue,
+      entry: isTextOrTrue,
+      ...LOOKS,
+      ...PAGE_LOOKS,
+    },
+    oneOf: ['page', 'button', 'field', 'heading', 'message', 'entry'],
+    someOf: [...Object.keys(LOOKS), ...Object.keys(PAGE_LOOKS)],
+    goesWith: Object.fromEntries(Object.keys(PAGE_LOOKS).map((key) => [key, 'page'])),
+  },
+  ask: {
+    keys: {
+      method: isMethod,
+      path: isPath,
+      json: isAnything,
+      body: isString,
+      headers: isHeaders,
+      ...ANSWER,
+    },
+    needs: ['path'],
+  },
+  repeat: { keys: { times: isRounds, steps: isList }, needs: ['times', 'steps'] },
+  together: { keys: { times: isRounds, steps: isList, outcomes: isList }, needs: ['steps'] },
+  restart: { keys: {} },
+  untouched: { keys: {} },
+};
+
+function checkKeys(thing, keys, needs = []) {
+  if (!isObject(thing)) throw new Unusable(`${JSON.stringify(thing)} is not an object`);
+  for (const [key, value] of Object.entries(thing)) {
+    if (!Object.hasOwn(keys, key)) throw new Unusable(`"${key}" is not known here`);
+    if (!keys[key](value)) {
+      throw new Unusable(`"${key}" can't be ${JSON.stringify(value)}`);
+    }
+  }
+  for (const key of needs) {
+    if (!Object.hasOwn(thing, key)) throw new Unusable(`"${key}" is missing`);
+  }
+}
+
+function checkCounts(counts = []) {
+  for (const count of counts) {
+    checkKeys(count, { piece: isObject, times: isCount, keep: isKeep }, ['piece', 'times']);
+  }
+}
+
+function checkStep(step, together) {
+  if (!isObject(step) || !isString(step.do) || !Object.hasOwn(STEPS, step.do)) {
+    throw new Unusable('"do" is missing or not known');
+  }
+  const { do: name, ...rest } = step;
+  const { keys, needs, oneOf, someOf, goesWith = {} } = STEPS[name];
+  const given = (key) => Object.hasOwn(rest, key);
+
+  checkKeys(rest, keys, needs);
+  if (oneOf && oneOf.filter(given).length !== 1) {
+    throw new Unusable(`exactly one of these is needed: ${oneOf.join(', ')}`);
+  }
+  if (someOf && !someOf.some(given)) {
+    throw new Unusable(`at least one of these is needed: ${someOf.join(', ')}`);
+  }
+  for (const [key, other] of Object.entries(goesWith)) {
+    if (given(key) && !given(other)) throw new Unusable(`"${key}" goes only with "${other}"`);
+  }
+  if (given('in_entry') && given('in_form')) {
+    throw new Unusable('"in_entry" and "in_form" can\'t be used together');
+  }
+
+  if (name === 'ask') {
+    if (given('json') && given('body')) {
+      throw new Unusable('"json" and "body" can\'t be used together');
+    }
+    if (!given('status') && !together) throw new Unusable('"status" is missing');
+    checkCounts(rest.counts);
+  }
+  if (together && ['restart', 'together'].includes(name)) {
+    throw new Unusable(`"${name}" can't be inside "together"`);
+  }
+  for (const outcome of rest.outcomes ?? []) {
+    checkKeys(outcome, { ...ANSWER, times: isCount });
+    checkCounts(outcome.counts);
+  }
+}
+
+/** Throws Unusable, with the step in question, unless the step can be understood. */
+export function understand(step, together = false) {
+  try {
+    checkStep(step, together);
+  } catch (error) {
+    error.step = step;
+    throw error;
+  }
+  for (const inner of step.steps ?? []) understand(inner, together || step.do === 'together');
+}
+
+/** Puts the values of the words in braces into every text of a value. */
+export function fill(value, words) {
+  const valueOf = (name) => {
+    if (!Object.hasOwn(words, name)) throw new Unusable(`nothing is known as {${name}}`);
+    return words[name];
+  };
+  if (isString(value)) {
+    if (value === '{text}') return value;
+    const alone = value.match(/^\{([a-z]\w*)\}$/i);
+    if (alone) return valueOf(alone[1]);
+    return value.replace(/\{(?:([a-z]\w*)|(.)\*(\d{1,6}))\}/giu, (_, name, character, times) => {
+      if (!name) return character.repeat(Number(times));
+      const word = valueOf(name);
+      return isString(word) ? word : JSON.stringify(word);
+    });
+  }
+  if (Array.isArray(value)) return value.map((item) => fill(item, words));
+  if (isObject(value)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fill(item, words)]));
+  }
+  return value;
+}
+=== FILE check.js
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { judge, send, summary } from './answer.js';
+import { measure, press, see, type } from './page.js';
+import { fill, understand } from './steps.js';
+import { Failed, Unusable } from './trouble.js';
+
+const PATIENCE = 5_000;
+const CHECK_LIMIT = 120_000;
+const RESTART_LIMIT = 60_000;
+const SEEN_LIMIT = 2000;
+const SOMEBODY = 'somebody';
+
+const WINDOW = { viewport: { width: 1280, height: 800 } };
+const PHONE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
+
+const run = Math.random().toString(36).slice(2, 5).padEnd(3, '0');
+
+// All of the same length, so that none is a part of another.
+const wordFor = (number) => `x${run}${number.toString(36).padStart(3, '0')}`;
+
+// The Swedish way to write a date is YYYY-MM-DD.
+const today = () => new Date().toLocaleDateString('sv-SE');
+
+async function lookOnce(look) {
+  try {
+    await look();
+  } catch (error) {
+    if (/Execution context was destroyed|because of a navigation/.test(error.message)) {
+      throw new Failed('the page was just being loaded again');
+    }
+    throw error;
+  }
+}
+
+async function until(look, staySeconds = 0) {
+  const deadline = Date.now() + PATIENCE;
+  for (;;) {
+    try {
+      await lookOnce(look);
+      break;
+    } catch (error) {
+      if (!(error instanceof Failed) || Date.now() >= deadline) throw error;
+    }
+    await sleep(100);
+  }
+  const end = Date.now() + staySeconds * 1000;
+  while (Date.now() < end) {
+    await sleep(100);
+    try {
+      await lookOnce(look);
+    } catch (error) {
+      if (error instanceof Failed) error.message = `it did not stay as it was: ${error.message}`;
+      throw error;
+    }
+  }
+}
+
+class Attempt {
+  users = new Map();
+  over = false;
+
+  constructor(number, { browser, base }) {
+    this.browser = browser;
+    this.base = base;
+    this.words = { n: wordFor(number) };
+    if (process.env.GIVEN_SECRET !== undefined) this.words.secret = process.env.GIVEN_SECRET;
+  }
+
+  async all(steps) {
+    for (const step of steps) await this.do(step);
+  }
+
+  async do(step, round = {}) {
+    if (this.over) return;
+    this.step = step;
+    try {
+      if (step.steps) {
+        await this[step.do](step, round);
+      } else {
+        const filled = fill(step, this.wordsIn(round));
+        understand(filled, Boolean(round.answers));
+        await this[step.do](filled, round);
+      }
+    } catch (error) {
+      if (!this.over) error.step = this.innermost(error, step);
+      throw error;
+    }
+  }
+
+  innermost(error, step) {
+    if (error.reported) return error.step;
+    error.reported = true;
+    return step;
+  }
+
+  wordsIn({ i }) {
+    return { ...this.words, today: today(), ...(i !== undefined && { i: String(i) }) };
+  }
+
+  user(who = SOMEBODY) {
+    const user = this.users.get(who);
+    if (!user) throw new Unusable(`${who} has not opened the page yet`);
+    this.page = user.page;
+    this.answer = undefined;
+    return user;
+  }
+
+  async open({ who = SOMEBODY, path = '/', phone }) {
+    if (!this.users.has(who)) {
+      const context = await this.browser.newContext(phone ? PHONE : WINDOW);
+      const user = { context, phone: Boolean(phone), requests: [] };
+      context.on('request', (request) => user.requests.push(request.url()));
+      this.users.set(who, user);
+    }
+    const user = this.users.get(who);
+    if (phone !== undefined && phone !== user.phone) {
+      throw new Unusable('"phone" can only be chosen when somebody opens the page first');
+    }
+    await user.page?.close();
+    user.requests.length = 0;
+    user.page = await user.context.newPage();
+    this.user(who);
+
+    let response;
+    try {
+      response = await user.page.goto(new URL(path, this.base).href, {
+        waitUntil: 'domcontentloaded',
+        timeout: PATIENCE,
+      });
+    } catch (error) {
+      throw new Failed(`expected the page at ${path}, but it did not open: ${error.message}`);
+    }
+    if (response?.status() !== 200) {
+      throw new Failed(`expected status 200 for ${path}, but it was ${response?.status()}`);
+    }
+  }
+
+  async type(step) {
+    await type(this.user(step.who).page, step, PATIENCE);
+  }
+
+  async press(step) {
+    await press(this.user(step.who).page, step, PATIENCE);
+  }
+
+  async offline({ who, on }) {
+    await this.user(who).context.setOffline(on);
+  }
+
+  async see(step) {
+    const pages = [step.who].flat().map((who) => this.user(who).page);
+    await until(() => see(pages, step), step.for);
+  }
+
+  async measure(step) {
+    const { page, requests } = this.user(step.who);
+    await until(() => measure(page, step, requests, new URL(this.base).origin));
+  }
+
+  async ask(step, { answers }) {
+    const answer = await send(this.base, step, PATIENCE);
+    this.answer = summary(answer);
+    answers?.push(answer);
+    Object.assign(this.words, judge(answer, step));
+  }
+
+  async repeat({ times, steps }, { answers }) {
+    for (let i = 1; i <= times; i++) {
+      for (const step of steps) await this.do(step, { i, answers });
+    }
+  }
+
+  async together({ times = 1, steps, outcomes = [] }, round) {
+    const answers = [];
+    const running = [];
+    for (let i = 1; i <= times; i++) {
+      for (const step of steps) running.push(this.do(step, { i, answers }));
+    }
+    const failure = (await Promise.allSettled(running)).find(({ status }) => status === 'rejected');
+    if (failure) throw failure.reason;
+
+    if (answers.length > 0) this.answer = answers.map(summary).join('\n');
+    for (const outcome of outcomes) {
+      const { times: expected = 1, ...wanted } = fill(outcome, this.wordsIn(round));
+      const fitting = answers.flatMap((answer) => {
+        try {
+          return [judge(answer, wanted)];
+        } catch (error) {
+          if (error instanceof Failed) return [];
+          throw error;
+        }
+      });
+      if (fitting.length !== expected) {
+        throw new Failed(
+          `expected ${expected} of ${answers.length} answers to fit ${JSON.stringify(wanted)}, ` +
+            `but ${fitting.length} did; the answers were:\n${answers.map(summary).join('\n')}`,
+        );
+      }
+      Object.assign(this.words, fitting[0]);
+    }
+  }
+
+  async restart() {
+    if (process.env.GIVEN_NOTHING) return;
+    // Its output is not read: the app started by it would keep a pipe open.
+    const child = spawn('sh', [process.env.GIVEN_RESTART], {
+      stdio: 'ignore',
+      timeout: RESTART_LIMIT,
+    });
+    const code = await new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.on('exit', resolve);
+    });
+    if (code !== 0) {
+      throw new Failed(
+        code === null
+          ? 'expected the app to start again, but restarting it did not end in time'
+          : `expected the app to start again, but restarting it ended with code ${code}`,
+      );
+    }
+  }
+
+  untouched() {}
+
+  async lastSeen(folder, shot) {
+    const last = {};
+    let text = this.answer;
+    if (this.page) {
+      try {
+        await this.page.screenshot({ path: join(folder, shot), timeout: PATIENCE });
+        last.shot = shot;
+        text ??= await this.page.locator('body').innerText({ timeout: PATIENCE });
+      } catch (error) {
+        text ??= `the page could not be looked at: ${error.message}`;
+      }
+    }
+    text ??= '';
+    // On a long page, the part that belongs to this check is the one to show.
+    const start = text.length > SEEN_LIMIT ? Math.max(0, text.indexOf(this.words.n) - 300) : 0;
+    return { ...last, seen: text.slice(start, start + SEEN_LIMIT) };
+  }
+
+  async close() {
+    await Promise.allSettled([...this.users.values()].map(({ context }) => context.close()));
+  }
+}
+
+export async function tryCheck(check, number, tools) {
+  const attempt = new Attempt(number, tools);
+  const result = { id: check.id, ok: true };
+  let timer;
+  try {
+    if (!Array.isArray(check.steps) || check.steps.length === 0) {
+      throw new Unusable('the check has no steps');
+    }
+    check.steps.forEach((step) => understand(step));
+    const tooLong = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Failed('expected the check to end within 2 minutes, but it did not')),
+        CHECK_LIMIT,
+      );
+    });
+    await Promise.race([attempt.all(check.steps), tooLong]);
+  } catch (error) {
+    result.ok = false;
+    result.step = error.step ?? attempt.step ?? null;
+    result.why = error.message;
+    if (error instanceof Unusable) {
+      result.unusable = true;
+    } else if (!(error instanceof Failed)) {
+      result.broken = true;
+      result.why = error.stack;
+    }
+  }
+  clearTimeout(timer);
+  attempt.over = true;
+  Object.assign(result, await attempt.lastSeen(tools.folder, `check-${number + 1}.png`));
+  await attempt.close();
+  return result;
+}
+=== FILE page.js
+import { stripVTControlCharacters } from 'node:util';
+import { Failed, Unusable } from './trouble.js';
+
+const tidy = (text) => text.replace(/\s+/g, ' ').trim();
+const shorten = (text) => (text.length > 800 ? `${text.slice(0, 800)}…` : text);
+
+// Playwright puts patterns into its selectors, where quotes and the like have a meaning.
+const literal = (text) =>
+  text.replace(/[^a-z0-9]/gi, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+const whole = (text) =>
+  new RegExp(`^\\s*${text.trim().split(/\s+/).map(literal).join('\\s+')}\\s*$`);
+
+const showing = (locator, text) =>
+  locator.filter({ hasText: text === true ? /\S/ : whole(text), visible: true });
+
+const things = {
+  heading: (root, text, level) => showing(root.getByRole('heading', { level }), text),
+  button: (root, text) => showing(root.getByRole('button'), text),
+  message: (root, text) => showing(root.getByRole('alert'), text),
+  entry: (root, text) =>
+    root.getByRole('listitem').filter({
+      has: showing(root.page().getByRole('heading', { level: 2 }), text),
+      visible: true,
+    }),
+  field: (root, label) => {
+    const fields = root.locator('input, textarea').filter({ visible: true });
+    return label === true ? fields : fields.and(root.page().getByLabel(whole(label)));
+  },
+};
+
+const kindIn = (step) => Object.keys(things).find((kind) => step[kind] !== undefined);
+
+function rootFor(page, { in_entry, in_form }) {
+  const body = page.locator('body');
+  if (in_entry) return things.entry(body, in_entry);
+  if (in_form) {
+    return body
+      .locator('form')
+      .filter({ has: showing(page.getByRole('button'), in_form), visible: true });
+  }
+  return body;
+}
+
+function describe({ do: _do, who, times, for: _for, ...wanted }) {
+  return JSON.stringify(wanted);
+}
+
+async function use(step, action) {
+  try {
+    await action();
+  } catch (error) {
+    if (error.name !== 'TimeoutError' && !error.message.includes('strict mode violation')) {
+      throw error;
+    }
+    const reason = shorten(stripVTControlCharacters(error.message));
+    throw new Failed(`expected exactly one ${describe(step)} that can be used, but: ${reason}`);
+  }
+}
+
+export async function type(page, step, timeout) {
+  if (step.field) {
+    const field = things.field(rootFor(page, step), step.field);
+    await use(step, () => field.click({ timeout }));
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Delete');
+  } else if (!(await page.evaluate(() => document.activeElement?.matches('input, textarea')))) {
+    throw new Failed('expected the cursor to be in a field, but it was in none');
+  }
+  await page.keyboard.type(step.text);
+}
+
+export async function press(page, step, timeout) {
+  if (step.button) {
+    const button = things.button(rootFor(page, step), step.button);
+    await use(step, () => button.click({ timeout }));
+    return;
+  }
+  try {
+    await page.keyboard.press(step.key);
+  } catch (error) {
+    if (error.message.includes('Unknown key')) {
+      throw new Unusable(`there is no key ${JSON.stringify(step.key)}`);
+    }
+    throw error;
+  }
+}
+
+function inOrder(shown, texts) {
+  let from = 0;
+  for (const text of texts.map(tidy)) {
+    const at = shown.indexOf(text, from);
+    if (at < 0) return false;
+    from = at + text.length;
+  }
+  return true;
+}
+
+async function count(page, step) {
+  if (step.title !== undefined) {
+    const title = await page.title();
+    return { found: title === step.title ? 1 : 0, there: `the title ${JSON.stringify(title)}` };
+  }
+
+  const root = rootFor(page, step);
+  const roots = await root.evaluateAll((elements) => elements.map((one) => one.innerText));
+  if (roots.length !== 1) {
+    const { in_entry, in_form } = step;
+    throw new Failed(
+      `expected exactly one ${JSON.stringify({ in_entry, in_form })}, but there were ${roots.length}`,
+    );
+  }
+  const shown = tidy(roots[0]);
+  const there = JSON.stringify(shorten(shown));
+
+  if (step.text !== undefined) return { found: shown.split(tidy(step.text)).length - 1, there };
+  if (step.texts !== undefined) return { found: inOrder(shown, step.texts) ? 1 : 0, there };
+
+  const kind = kindIn(step);
+  const matches = things[kind](root, step[kind], step.level);
+  if (kind === 'field') {
+    const fields = await matches.evaluateAll((elements) =>
+      elements.map((one) => ({ value: one.value, focused: one === document.activeElement })),
+    );
+    const fitting = fields.filter(
+      ({ value, focused }) =>
+        (step.value === undefined || value === step.value) &&
+        (step.focused === undefined || focused === step.focused),
+    );
+    return { found: fitting.length, there: `fields with this label: ${JSON.stringify(fields)}` };
+  }
+  return { found: await matches.count(), there };
+}
+
+export async function see(pages, step) {
+  const counts = [];
+  for (const page of pages) counts.push(await count(page, step));
+  const found = counts.reduce((sum, one) => sum + one.found, 0);
+  if (step.times === undefined ? found > 0 : found === step.times) return;
+
+  const expected = step.times === undefined ? 'at least once' : `exactly ${step.times} times`;
+  throw new Failed(
+    `expected ${describe(step)} ${expected}, but it was there ${found} times; ` +
+      `what was there: ${counts.map(({ there }) => there).join(' | ')}`,
+  );
+}
+
+/** Runs inside the page, so it can use nothing from outside of itself. */
+function inspect(elements, wanted) {
+  const isClear = (color) => color === 'rgba(0, 0, 0, 0)';
+  const isShown = (element) =>
+    element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const hex = (color) => {
+    const parts = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    if (!parts) return color;
+    const digits = parts.slice(1).map((part) => Number(part).toString(16).padStart(2, '0'));
+    return `#${digits.join('').toUpperCase()}`;
+  };
+
+  const backgroundOf = (element) => {
+    for (let at = element; at; at = at.parentElement) {
+      const color = getComputedStyle(at).backgroundColor;
+      if (!isClear(color)) return hex(color);
+    }
+    // The body's background fills the whole window, also where the body doesn't reach.
+    const color = getComputedStyle(document.body).backgroundColor;
+    return isClear(color) ? '#FFFFFF' : hex(color);
+  };
+
+  const writingIn = (element) => {
+    const found = [element, ...element.querySelectorAll('input, textarea')]
+      .filter((one) => one.matches('input, textarea'))
+      .map((field) => ({ element: field, letters: field.value.length }));
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const letters = walker.currentNode.data.trim().length;
+      if (letters > 0) found.push({ element: walker.currentNode.parentElement, letters });
+    }
+    return found.filter((one) => isShown(one.element));
+  };
+
+  const colorOf = (element) => {
+    const letters = new Map([[hex(getComputedStyle(element).color), 0]]);
+    for (const one of writingIn(element)) {
+      const color = hex(getComputedStyle(one.element).color);
+      letters.set(color, (letters.get(color) ?? 0) + one.letters);
+    }
+    return [...letters].sort((a, b) => b[1] - a[1])[0][0];
+  };
+
+  const edgesOf = (entry) => {
+    const style = getComputedStyle(entry);
+    const isFramed =
+      !isClear(style.backgroundColor) ||
+      style.boxShadow !== 'none' ||
+      (parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderBottomWidth) > 0);
+    if (isFramed) return entry.getBoundingClientRect();
+    const content = document.createRange();
+    content.selectNodeContents(entry);
+    return content.getBoundingClientRect();
+  };
+
+  const problems = [];
+  const expect = (isRight, what, expected, actual) => {
+    if (!isRight) problems.push(`expected ${what} ${expected}, but it was ${actual}`);
+  };
+
+  if (elements.length === 0) problems.push('expected at least one, but there was none');
+  for (const element of elements) {
+    const name = wanted.page
+      ? 'the page'
+      : JSON.stringify((element.innerText || element.name || element.id).slice(0, 60));
+
+    if (wanted.color) {
+      const color = colorOf(element);
+      const expected = wanted.color.toUpperCase();
+      expect(color === expected, `the writing of ${name} to be`, expected, color);
+    }
+    if (wanted.background) {
+      const behind = wanted.page ? document.elementFromPoint(1, innerHeight / 2) : element;
+      const color = backgroundOf(behind);
+      const expected = wanted.background.toUpperCase();
+      expect(color === expected, `the background of ${name} to be`, expected, color);
+    }
+    if (wanted.min_text !== undefined) {
+      for (const { element: written } of writingIn(element)) {
+        const size = parseFloat(getComputedStyle(written).fontSize);
+        const text = JSON.stringify((written.innerText || written.name || '').slice(0, 60));
+        const what = `the writing ${text} in ${name} to be at least`;
+        expect(size >= wanted.min_text, what, `${wanted.min_text}px`, `${size}px`);
+      }
+    }
+    if (wanted.min_height !== undefined) {
+      const { height } = element.getBoundingClientRect();
+      const isRight = height + 0.01 >= wanted.min_height;
+      expect(isRight, `the height of ${name} to be at least`, `${wanted.min_height}px`, `${height}px`);
+    }
+  }
+
+  if (wanted.fits) {
+    const { scrollWidth } = document.documentElement;
+    const isRight = scrollWidth <= wanted.width;
+    expect(isRight, 'the page to be at most', `${wanted.width}px wide`, `${scrollWidth}px`);
+    for (const one of document.querySelectorAll('button, input, textarea, h1, h2, h3')) {
+      const { left, right } = one.getBoundingClientRect();
+      const isInside = left >= -0.5 && right <= wanted.width + 0.5;
+      const text = JSON.stringify((one.innerText || one.name || one.id).slice(0, 60));
+      const actual = `from ${left}px to ${right}px`;
+      expect(!isShown(one) || isInside, `${text} to be within`, `${wanted.width}px`, actual);
+    }
+  }
+  if (wanted.min_gap !== undefined) {
+    const entries = [...document.querySelectorAll('li')]
+      .filter((entry) => entry.querySelector('h2') && isShown(entry))
+      .map((entry) => ({ name: entry.querySelector('h2').innerText, edges: edgesOf(entry) }));
+    expect(entries.length >= 2, 'the number of entries to be', 'at least 2', entries.length);
+    entries.forEach((a, index) => {
+      for (const b of entries.slice(index + 1)) {
+        const across = Math.max(b.edges.left - a.edges.right, a.edges.left - b.edges.right);
+        const down = Math.max(b.edges.top - a.edges.bottom, a.edges.top - b.edges.bottom);
+        const gap = Math.max(across, down);
+        const what = `the room between ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} to be at least`;
+        expect(gap + 0.01 >= wanted.min_gap, what, `${wanted.min_gap}px`, `${gap}px`);
+      }
+    });
+  }
+  if (wanted.still) {
+    const moving = document.getAnimations().filter(({ playState }) => playState === 'running');
+    expect(moving.length === 0, 'the number of running animations to be', 0, moving.length);
+  }
+  return problems;
+}
+
+export async function measure(page, step, requests, origin) {
+  const root = rootFor(page, step);
+  const kind = kindIn(step);
+  const elements = step.page ? root : things[kind](root, step[kind]);
+  const problems = await elements.evaluateAll(inspect, {
+    ...step,
+    width: page.viewportSize().width,
+  });
+  if (step.own_address_only) {
+    const foreign = requests.filter(
+      (url) => /^https?:/.test(url) && new URL(url).origin !== origin,
+    );
+    if (foreign.length > 0) {
+      problems.push(`expected requests only to ${origin}, but there were: ${foreign.join(', ')}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Failed(`${describe(step)}: ${problems.slice(0, 5).join('; ')}`);
+  }
+}
+=== FILE answer.js
+import http from 'node:http';
+import { Failed, Unusable } from './trouble.js';
+
+const NOT_SENDABLE = ['ERR_INVALID_CHAR', 'ERR_INVALID_HTTP_TOKEN', 'ERR_UNESCAPED_CHARACTERS'];
+
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const shorten = (text) => (text.length > 800 ? `${text.slice(0, 800)}…` : text);
+
+export const summary = ({ status, text }) => `${status} ${shorten(text)}`;
+
+function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function headersFor(given = {}, payload) {
+  const headers = {};
+  if (payload !== undefined) {
+    headers['content-type'] = 'application/json';
+    headers['content-length'] = payload.length;
+  }
+  for (const [name, value] of Object.entries(given)) {
+    if (value === null) delete headers[name.toLowerCase()];
+    else headers[name.toLowerCase()] = value;
+  }
+  return headers;
+}
+
+function request(base, options, payload) {
+  return new Promise((resolve, reject) => {
+    const sending = http.request(new URL(base), { ...options, agent: false }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('error', reject);
+      response.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        const { statusCode: status, headers } = response;
+        resolve({ status, headers, text, json: parse(text) });
+      });
+    });
+    sending.on('error', reject);
+    sending.end(payload);
+  });
+}
+
+export async function send(base, step, patience) {
+  const { method = 'GET', path } = step;
+  const body = Object.hasOwn(step, 'json') ? JSON.stringify(step.json) : step.body;
+  const payload = body === undefined ? undefined : Buffer.from(body, 'utf8');
+  const options = {
+    method,
+    path: path.replace(/[^\x21-\x7e]/gu, encodeURIComponent),
+    headers: headersFor(step.headers, payload),
+    signal: AbortSignal.timeout(patience),
+  };
+  try {
+    return await request(base, options, payload);
+  } catch (error) {
+    if (NOT_SENDABLE.includes(error.code)) {
+      throw new Unusable(`this can't be sent: ${error.message}`);
+    }
+    const reason = options.signal.aborted ? `none came within ${patience / 1000} seconds` : error.message;
+    throw new Failed(`expected an answer to ${method} ${path}, but: ${reason}`);
+  }
+}
+
+/** With exact, nothing may be there beyond what is wanted. */
+function fits(wanted, actual, exact) {
+  if (wanted === '{text}') return typeof actual === 'string' && actual !== '';
+  if (Array.isArray(wanted)) {
+    if (!Array.isArray(actual)) return false;
+    if (exact) {
+      return (
+        wanted.length === actual.length &&
+        wanted.every((item, index) => fits(item, actual[index], true))
+      );
+    }
+    let next = 0;
+    return wanted.every((item) => {
+      while (next < actual.length) {
+        if (fits(item, actual[next++], false)) return true;
+      }
+      return false;
+    });
+  }
+  if (isObject(wanted)) {
+    const keys = Object.keys(wanted);
+    return (
+      isObject(actual) &&
+      (!exact || keys.length === Object.keys(actual).length) &&
+      keys.every((key) => Object.hasOwn(actual, key) && fits(wanted[key], actual[key], exact))
+    );
+  }
+  return wanted === actual;
+}
+
+function objectsIn(value) {
+  if (typeof value !== 'object' || value === null) return [];
+  const inner = Object.values(value).flatMap(objectsIn);
+  return Array.isArray(value) ? inner : [value, ...inner];
+}
+
+function take(keep, value) {
+  return Object.entries(keep).map(([name, way]) => {
+    const taken = way
+      .split('.')
+      .reduce(
+        (at, key) =>
+          typeof at === 'object' && at !== null && Object.hasOwn(at, key) ? at[key] : undefined,
+        value,
+      );
+    if (taken === undefined) {
+      const there = shorten(JSON.stringify(value) ?? 'no JSON');
+      throw new Failed(`expected something at "${way}" to keep, but there was only: ${there}`);
+    }
+    return [name, taken];
+  });
+}
+
+/** Throws Failed unless the answer is as wanted. Gives what is to be kept from it. */
+export function judge(answer, wanted) {
+  const kept = [];
+  const expect = (isRight, expected) => {
+    if (!isRight) throw new Failed(`expected ${expected}, but the answer was: ${summary(answer)}`);
+  };
+
+  if (wanted.status !== undefined) {
+    expect(answer.status === wanted.status, `status ${wanted.status}`);
+  }
+  for (const [name, value] of Object.entries(wanted.gives_headers ?? {})) {
+    const actual = answer.headers[name.toLowerCase()];
+    const isRight =
+      value === null
+        ? actual === undefined
+        : actual !== undefined && String(actual).toLowerCase().includes(value.toLowerCase());
+    if (!isRight) {
+      const expected = value === null ? 'not to be there' : `to have ${JSON.stringify(value)} in it`;
+      throw new Failed(
+        `expected the header ${name} ${expected}, but it was ${JSON.stringify(actual) ?? 'missing'}`,
+      );
+    }
+  }
+  if (wanted.equals !== undefined) {
+    expect(fits(wanted.equals, answer.json, true), `exactly ${JSON.stringify(wanted.equals)}`);
+  }
+  if (wanted.includes !== undefined) {
+    const expected = `an answer that includes ${JSON.stringify(wanted.includes)}`;
+    expect(fits(wanted.includes, answer.json, false), expected);
+  }
+  for (const text of wanted.contains ?? []) {
+    expect(answer.text.includes(text), `${JSON.stringify(text)} in the answer`);
+  }
+  for (const text of wanted.contains_not ?? []) {
+    expect(!answer.text.includes(text), `no ${JSON.stringify(text)} in the answer`);
+  }
+  for (const { piece, times, keep } of wanted.counts ?? []) {
+    expect(answer.json !== undefined, 'JSON');
+    const found = objectsIn(answer.json).filter((one) => fits(piece, one, false));
+    expect(
+      found.length === times,
+      `${times} objects that include ${JSON.stringify(piece)} and not ${found.length}`,
+    );
+    if (keep) kept.push(...take(keep, found[0]));
+  }
+  if (wanted.keep) kept.push(...take(wanted.keep, answer.json));
+  return Object.fromEntries(kept);
+}
+=== FILE nothing.js
+import { once } from 'node:events';
+import http from 'node:http';
+
+function sayYes(request, response) {
+  request.resume();
+  const { pathname } = new URL(request.url, 'http://localhost');
+  if (request.method === 'GET' && pathname === '/') {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end('<!doctype html><html lang="en"><title></title><body></body></html>');
+    return;
+  }
+  const isAdding = request.method === 'POST' && pathname === '/plants';
+  response.writeHead(isAdding ? 201 : 200, { 'Content-Type': 'application/json' });
+  response.end('{}');
+}
+
+/** Answers at the places of the app with success, whatever is asked, and does nothing. */
+export async function standIn(places) {
+  const ports = places
+    .filter(({ at }) => URL.canParse(at) && new URL(at).protocol === 'http:')
+    .map(({ at }) => Number(new URL(at).port || 80));
+  for (const port of new Set(ports)) {
+    await once(http.createServer(sayYes).listen(port), 'listening');
+  }
+}
+=== END
