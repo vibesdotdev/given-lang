@@ -108,8 +108,14 @@ fn is_secret(line: str) -> bool {
     for k in KEYWORDS.split(" ") {
         let at = low.find(k) ?? continue
         named = true
-        if is_said(cut(line, at + k.len(), line.len())) { return true }
+        while true {
+            let after = cut(line, at + k.len(), line.len())
+            if is_said(after) || is_quoted_password(k, after) { return true }
+            at = low.find_from(k, at + k.len()) ?? break
+        }
     }
+    // What is there for when it is set nowhere:  process.env.PASSWORD || 'hunter22'
+    if named && has_quoted_value(line) { return true }
     // https://name:password@somewhere
     if low.contains("://") {
         let rest = cut(line, (low.find("://") ?? 0) + 3, line.len())
@@ -132,6 +138,37 @@ fn is_secret(line: str) -> bool {
         }
     }
     false
+}
+/// Something between quotes with letters and digits and no spaces, on a line that is about a password or a key.
+priv fn has_quoted_value(line: str) -> bool {
+    for q in ["\"", "'", "`"] {
+        let parts = line.split(q)
+        let i: u64 = 1
+        while i + 1 < parts.len() { if looks_made_up(parts[i]) { return true }; i += 2 }
+    }
+    false
+}
+priv fn looks_made_up(s: str) -> bool {
+    let (letter, digit) = (false, false)
+    for c in std.bytes.of_str(s) {
+        if c >= '0' && c <= '9' { digit = true }
+        else if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' { letter = true }
+        else if c <= ' ' || c == '/' || c == '$' || c == '{' || c == '(' { return false }
+    }
+    s.len() >= 6 && letter && digit
+}
+/// password = "correcthorse"  has no digit in it, and is one all the same. The words for a field, such as "password", are not.
+priv fn is_quoted_password(k: str, after: str) -> bool {
+    if !among(k, "password passwd secret") { return false }
+    let rest = after.trim()
+    if rest.starts_with("\"") || rest.starts_with("'") { rest = cut(rest, 1, rest.len()).trim() }
+    if !(rest.starts_with(":") || rest.starts_with("=")) { return false }
+    rest = cut(rest, 1, rest.len()).trim()
+    let q = if rest.starts_with("\"") { "\"" } else if rest.starts_with("'") { "'" } else { return false }
+    rest = cut(rest, 1, rest.len())
+    let value = cut(rest, 0, rest.find(q) ?? { return false })
+    let low = std.text.ascii_lower_str(value)
+    value.len() >= 6 && !value.contains(" ") && !value.contains("$") && !value.contains("{") && !KEYWORDS.split(" ").any { w => low.contains(w) } && !among(low, "string required optional hidden")
 }
 /// What comes after a word such as "password": is it a value, like in  = "hunter2"  ?
 priv fn is_said(after: str) -> bool {
@@ -342,8 +379,9 @@ fn State.code_for(s: State, pieces: Vec<str>) -> str needs { std.sys.Fs } {
 }
 
 test "what looks like a secret isn't shown, and ordinary code is" {
-    for l in ["password = \"hunter22\"", "API_KEY=abc123def456", "  \"token\": \"9f8e7d6c5b4a39281706\",", "connect('https://ana:geheim@db.example.com/x')", "pay(\"live_4eC39HqLyjWDarjtT1zdp7dc\")"] { assert is_secret(l) }
-    for l in ["password = input(\"Password 1: \")", "if token == \"\" { return 401 }", "let password = read_line(8)", "import { hashPassword } from './password'", "The password has at least 8 letters.", "see https://example.com/a@b", "const createdAtByUserIdentifier = 12", "token: string,"] { assert !is_secret(l) }
+    for l in ["password = \"hunter22\"", "API_KEY=abc123def456", "  \"token\": \"9f8e7d6c5b4a39281706\",", "connect('https://ana:geheim@db.example.com/x')", "pay(\"live_4eC39HqLyjWDarjtT1zdp7dc\")",
+        "const password = process.env.PASSWORD || 'hunter22x'", "p = os.getenv(\"DB_PASSWORD\", \"s3cretpw9\")", "const dbPassword = \"correcthorse\"", "connect({ user: 'x', password: 'geheimwort' })", "check(password, { password: 'abc123def' })"] { assert is_secret(l) }
+    for l in ["password = input(\"Password 1: \")", "if token == \"\" { return 401 }", "let password = read_line(8)", "import { hashPassword } from './password'", "The password has at least 8 letters.", "see https://example.com/a@b", "const createdAtByUserIdentifier = 12", "token: string,", "const passwordLabel = \"Password\"", "{ type: \"password\", name: \"password\" }", "{ auth: \"required\", token: \"string\" }", "password: \"string\"", "read('./auth/v2/token')"] { assert !is_secret(l) }
     for p in [".env", "a/.env.local", "certs/server.key", "config/secrets.yml", "ID_RSA"] { assert is_secret_name(p) }
     for p in ["src/password.ts", "secret-santa.py", "tokens.go", "keys.md"] { assert !is_secret_name(p) }
 }
