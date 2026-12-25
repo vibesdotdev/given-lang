@@ -214,8 +214,12 @@ if [ -d "$AT/code" ]; then chmod -R u+rwx "$AT/code"; rm -rf "$AT/code"; fi
 mkdir -p "$AT/code"
 if [ -n "$SAME" ]; then tar -xf - -C "$AT/code" < "$AT/ready.tar"; fi
 tar --null -cf - -T "$AT/files" > "$AT/files.tar"
-tar -xf - -C "$AT/code" < "$AT/files.tar"
-rm "$AT/files.tar"
+# Windows makes no link before the file it leads to is there. So a second time makes the rest of them, and what is left then leads
+# to something that isn't in the copy, which can't be opened on any computer.
+if ! tar -xf - -C "$AT/code" < "$AT/files.tar" 2>/dev/null; then
+  LC_ALL=C tar -xf - -C "$AT/code" < "$AT/files.tar" 2> "$AT/links" || ! grep -v 'Cannot create symlink\|Exiting with failure' "$AT/links" >&2
+fi
+rm -f "$AT/files.tar" "$AT/links"
 "##
 /// Of a file, or of everything in a folder.
 priv fn hash_under(path: str) -> str needs { std.sys.Fs } {
