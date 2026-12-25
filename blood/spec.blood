@@ -109,6 +109,7 @@ fn make_spec(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<(std
     if was is .Some(w) {
         asks.push("\n\nThese files were built before, when they said this:\n\n${std.text.join(w.1.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}\n\nAnd this was the spec then. Answer with the whole new spec. Whatever doesn't have to change because of what is different in the files stays the same to the letter, except for line numbers:\n${encoded(w.0)}")
     }
+    let last_wrong = "What it answered was no JSON."
     let q = Question { to: "the spec", role: "spec", system: SPEC_SYSTEM.clone(), asks, pictures: pictures_in(root, links)? }
     for _i in 0..4 {
         let said = ai.ask(q)?
@@ -119,7 +120,8 @@ fn make_spec(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<(std
         }
         let wrong = wrong_with(v, files, links)
         if wrong.is_empty() { return .Spec { spec: with_links(v, links) } }
+        last_wrong = std.text.join(wrong, "\n  - ")
         q.asks.push("\n\nThis was your answer:\n${encoded(v)}\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again with the whole spec.")
     }
-    fail Stopped { why: "The AI didn't manage to make a spec of these files that holds together." }
+    fail Stopped { why: "The AI didn't manage to make a spec of these files that holds together. This was still wrong:\n  - ${last(last_wrong, 1500)}\nSay it more exactly in the files, and build again." }
 }

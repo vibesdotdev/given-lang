@@ -140,6 +140,12 @@ step "a program can use it, and gets JSON and nothing else"
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
 (export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
 step "an AI that doesn't answer, or isn't named, is said plainly"
+mkdir "$at/never"; cd "$at/never"; echo 'echo Hi' > say.sh
+(export GIVEN_AI="cat >/dev/null; echo '{}'"; run 1 read --yes); said "This was still wrong"; said "There is no main.given"; said "given read src"
+printf '# Hello\n\nIt says "Hello, Ana" to Ana.\n' > main.given
+(export GIVEN_AI="cat >/dev/null; echo '{}'"; run 1 build --yes); said "This was still wrong"; said "Nothing comes from main.given:3"; said "Say it more exactly in the files, and build again."
+cd "$at"
+step "when an AI never gets it right, it says what was wrong and what to do"
 fi
 
 if [ $part = 2 ]; then
@@ -166,6 +172,7 @@ run 1 build --yes; said "so none is written"; said "1 is not. Either the code ha
 asked "checks hello,checks main,fix,judge,layout,layout,spec,spec,tester,tester again,"
 [ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed the code, or what the app saved"; [ ! -e out ] && [ ! -e made ] || no "it made something next to the code"
 [ ! -e .given/checking/code/say.sh ] || no "the copy is still there"
+grep -l "^What went wrong:" .given/answers/*.asked | while read -r f; do grep -qF "has to go to \$GIVEN_DATA" "$f" || no "whoever puts it right isn't told where the app may save things"; done
 step "the checks are tried on a copy of the code, which stays as it was"
 python3 -m http.server 27114 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 1 check --yes; said "Something answers already"; kill $other; wait $other 2>/dev/null || true

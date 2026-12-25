@@ -115,6 +115,7 @@ fn safe_path(p: str) -> bool { !p.is_empty() && !p.starts_with("/") && !p.starts
 fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut ai: Ai) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let said = first.clone()
     let q = q.clone()
+    let last_wrong = ""
     for _i in 0..3 {
         let shared: Vec<Source> = []
         let v: Option<std.json.Value> = .None
@@ -129,10 +130,11 @@ fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut
             }
             if wrong.is_empty() { return p }
         }
+        last_wrong = std.text.join(wrong, "\n  - ")
         q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files.")
         said = ai.ask(q)?
     }
-    fail Stopped { why: "The AI didn't manage to lay out the project." }
+    fail Stopped { why: "The AI didn't manage to lay out the project. This was still wrong:\n  - ${last(last_wrong, 1500)}\nSay in the files how it is made and started, and build again." }
 }
 
 /// The question for each piece that has code. `now`: the code it has, when that has to change. `theirs`: it was there first.
