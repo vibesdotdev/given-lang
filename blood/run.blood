@@ -30,6 +30,31 @@ fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process 
     Ran { ok, said }
 }
 
+/// The tester says a line for each check. So one that says nothing for long hangs, whatever it is made with, and isn't waited for.
+fn ran_talking(c: std.sys.Command, log: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let silent = std.num.parse_u64(std.sys.Env.var("GIVEN_SILENT") ?? "") ?? 180
+    let step = if silent < 20 { 1 } else { 20 }
+    let most = c.timeout_ns / 1000000000
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true })?
+    let number = "$log.pid"
+    try { std.sys.write_text(number, "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} }
+    let (all, still, size, hangs): (u64, u64, u64, bool) = (0, 0, 0, false)
+    try { while !hangs && all < most && child.wait_within(step * 1000000000)? is .None {
+        all += step
+        let now = size_of(log) + size_of("$log.err")
+        if now == size { still += step } else { still = 0; size = now }
+        if still >= silent { hangs = true }
+        if all % 60 == 0 { tell("  still at it, ${counted(all / 60, "minute")} so far") }
+    } } catch { std.sys.IoError { .. } => {} }
+    let ok = if hangs { std.sys.IoChild.abort(move child); false } else { try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false } }
+    try { std.sys.Fs.remove(number)? } catch { std.sys.IoError { .. } => {} }
+    let said = "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim()
+    if hangs { said.push("\nIt said nothing for $silent seconds and didn't end, so it was stopped. It has to say a line when it is ready and after each check, and to end by itself, also when something goes wrong.") }
+    else if all >= most { said.push("\nThis took more than ${most / 60} minutes, so it was stopped.") }
+    Ran { ok, said }
+}
+priv fn size_of(path: str) -> u64 needs { std.sys.Fs } { let s = std.sys.Fs.stat(path) ?? { return 0 }; s.len }
+
 /// An app that is running, or is about to. `code`: where its commands run. `checking`: with nothing saved, on ports that are free, and gone afterwards.
 struct Running { root: str, code: str, layout: std.json.Value, checking: bool, at: str, vars: Vec<str>, ports: Vec<(str, str)> }
 
@@ -269,9 +294,9 @@ fn Running.logs(r: Running, most: u64) -> str needs { std.sys.Fs } { std.text.jo
 
 /// Has the tester try these checks. `nothing`: on an app that does nothing, where every one of them has to fail.
 /// Fails when it is the tester that doesn't work.
-fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
+fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
 /// `into`: the folder in .given for what comes out.
-fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { NoTester, std.sys.IoError } {
+fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { NoTester, std.sys.IoError } {
     let nothing = into == "nothing"
     let folder = "${r.root}/checks/tester"
     let mark = "${r.root}/.given/tester-set-up"
@@ -294,7 +319,7 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
         std.sys.write_text("${r.at}/restart", "cd '${r.root}' && exec '${(std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim()}' restart\n")?
         vars.push("GIVEN_RESTART=${r.at}/restart")
     }
-    let x = ran(shell(text(t.v, "run"), folder, .Some(vars), 1800), "${r.at}/logs/tester")?
+    let x = ran_talking(shell(text(t.v, "run"), folder, .Some(vars), 1800), "${r.at}/logs/tester")?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }

@@ -486,7 +486,7 @@ fn State.allowed(s: State, how: How) -> bool needs { std.sys.Env, std.sys.Fs, st
 }
 
 /// What went wrong is tried a second time, by itself. What is right then isn't steady, which is said and not hidden.
-fn State.again(mut s: State, r: Running, wrong: Vec<std.json.Value>) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn State.again(mut s: State, r: Running, wrong: Vec<std.json.Value>) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     if wrong.is_empty() || wrong.len() > 10 { return wrong.clone() }
     let ids = wrong.map { x => text(x, "id") }
     let some = s.checks.filter { c => ids.contains(text(c, "id")) }

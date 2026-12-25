@@ -32,6 +32,7 @@ if "Turn these files into one spec" in asked:
         out({"rewrite": [{"file": "main.given", "line": n, "now": "Without a name it says \"Who are you?\" and ends with 1.", "why": "say what happens"}]})
     note("spec")
     used = {p: [f"{p}:{n}" for n, l in lines(p) if not l.startswith("#")] for p, _ in FILES if p}
+    if "hello.given" in used: used["hello.given"] += [x for p in used if p.startswith("plugins/") for x in used[p]]
     first = "\"dropped\"" in asked  # asked again after leaving a line out
     pieces = [{"id": "main", "linked": LINKED, "kind": "command", "does": "links", "uses": ["hello"], "has_to": [{"says": "greets", "from": used["main.given"] if "Nothing comes from" in asked else used["main.given"][:-1]}], "outside": "hello NAME"},
               {"id": "hello", "kind": "command", "does": "greets", "uses": [], "has_to": [{"says": "says Hello, NAME" + (" shouting" if loud else ""), "from": used["hello.given"]}], "outside": "hello NAME prints Hello, NAME."}]
@@ -57,6 +58,7 @@ if "You write the tester" in asked:
     works = "It doesn't do what it should" in asked
     code = '''import json, os, subprocess, time
 time.sleep(float(os.environ.get("TRY_SLOWLY", 0)))
+if os.environ.get("TRY_HANGS"): time.sleep(60)
 run = json.load(open(os.environ["GIVEN_CHECKS"])); at = run["places"][0]["at"]; out = []
 for c in run["checks"]:
     r = {"id": c["id"], "ok": True}

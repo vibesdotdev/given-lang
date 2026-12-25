@@ -1,11 +1,22 @@
 #!/bin/sh
 # The whole of Given, from sentences to an app that was checked, changed and taken back, with try/ai.py in the place of an AI.
-#   try/loop.sh ./given
+#   try/loop.sh ./given        all of it: its parts run side by side, each in a folder of its own
+#   try/loop.sh ./given 2      only one part: 1 to build and change, 2 an app that is there already, 3 settings, links, plugins, questions
 set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
-watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }; watching "$at/watched"
+watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }
+if [ -z "${2:-}" ]; then
+  watching "$at/watched"; bad=0; parts=
+  for p in 1 2 3; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
+  p=0; for one in $parts; do p=$((p + 1)); wait $one || { bad=1; echo "Part $p:"; }; cat "$at/part$p"; done
+  for i in 1 2 3 4 5 6; do watching "$at/watch"; left=$(comm -13 "$at/watched" "$at/watch" | wc -l); [ "$left" -eq 0 ] && break; sleep 1; done
+  [ "$left" -eq 0 ] || { echo "NOT RIGHT: $left programs of Given still wait for something that is long gone"; exit 1; }
+  [ $bad = 1 ] || echo "ok: nothing of Given is left when it is done"
+  exit $bad
+fi
+part=$2; mkdir "$at/tmp"; export TMPDIR="$at/tmp"
 # Ports below the ones that a system gives to whoever asks for any.
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
@@ -14,6 +25,7 @@ run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 <
 said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(sort "$TRY_LOG" | tr '\n' ',')"; no "it should have asked: $1"; }; }
 
+if [ $part = 1 ]; then
 printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given
 printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 
@@ -40,6 +52,7 @@ step "building again asks nothing"
 run 0 check ./hello.given --yes; said "Trying 1 check."
 (export TRY_SHAKY="$at/shaky" GIVEN_PASS=TRY_SHAKY; run 0 check --yes); said "went wrong once"; said "Ana is greeted"
 run 1 check nothing.given --yes; said "No check comes from nothing.given"
+(export TRY_HANGS=1 GIVEN_PASS=TRY_HANGS GIVEN_SILENT=2; run 1 check --yes); said "It said nothing for 2 seconds"
 step "one file can be checked on its own, and what fails only once is said"
 
 echo 'echo Hi' > out/say.sh
@@ -96,6 +109,7 @@ run 0 back; said "1  the first one"
 run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; grep -q 'shouting' hello.given && no "the Given isn't as it was"
 run 0 check --yes
 step "going back brings back the Given, the code and the checks"
+fi
 
 cat > drive.py <<'PY'
 # A program that uses Given: every line has to be JSON, and it answers what it is asked.
@@ -112,6 +126,7 @@ assert [i for i, v in enumerate(seen) if "end" in v] == [len(seen) - 1], "the en
 assert (seen[-1]["end"] == "done") == (code == 0), (seen[-1], code)
 PY
 drive() { : > "$TRY_LOG"; python3 -I drive.py "$@" > "$at/said" 2>&1 || no "a program can't use: $*"; }
+if [ $part = 1 ]; then
 cp hello.given before
 drive no "$given" change --json say it louder --pointing-at 'the word "Hello", at the top'
 said '"now":'; said '"about":"change"'; said '"end":"stopped"'; cmp -s hello.given before || no "it changed a file after a no"
@@ -122,6 +137,12 @@ drive yes "$given" run --json; said '"running":[{"name":"hello"'; run 0 stop
 rm before
 step "a program can use it, and gets JSON and nothing else"
 
+(export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
+(export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
+step "an AI that doesn't answer, or isn't named, is said plainly"
+fi
+
+if [ $part = 2 ]; then
 # An app that was there before Given, with everything in it that is nobody else's business.
 mkdir "$at/theirs" "$at/large"; cd "$at/theirs"; "$given" stop >/dev/null 2>&1 || true
 printf 'api_key="geheim-1234-geheim"\nprintf "Hi, %%s\\n" "$1"\n' > say.sh
@@ -165,8 +186,9 @@ rm main.given hello.given .given/read .given/noticed.txt; cp "$at/drive.py" .
 drive no "$given" read --json; said '"question":"Shall your AI read them?","about":"other"'; said '"end":"stopped"'; [ ! -e main.given ] || no "it wrote something after a no"
 drive yes "$given" read --json; said '"new":[{"file":"main.given"'; said '"asks":[{"at":"","what":"Who is it for?"}]'; said '"about":"change"'; said '"end":"done"'; [ -s hello.given ] || no "it wrote nothing after a yes"
 step "a program can have an app read"
-cd "$at"
+fi
 
+if [ $part = 3 ]; then
 # Several AIs. Each says who it is before it answers.
 mkdir "$at/roles" "$at/settings/given" 2>/dev/null || mkdir -p "$at/roles" "$at/settings/given"; cd "$at/roles"
 printf '# Hello\n\nThe command is in ./hello.given.\nIt says who it greets.\n' > main.given; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
@@ -278,12 +300,4 @@ step "it stops for a yes to the spec and the layout, when that is wanted"
 [ ! -e .given/allowed ] || no "a yes is kept where a project could bring its own"
 rm -rf "$at/settings/given/agreed"; run 1 check; said "this runs on your computer"
 step "a yes is kept with the person, and not in the project"
-cd "$at"
-
-(export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
-(export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
-step "an AI that doesn't answer, or isn't named, is said plainly"
-
-for i in 1 2 3 4 5 6; do watching "$at/watch"; left=$(comm -13 "$at/watched" "$at/watch" | wc -l); [ "$left" -eq 0 ] && break; sleep 1; done
-[ "$left" -eq 0 ] || no "$left programs of Given still wait for something that is long gone"
-step "nothing of Given is left when it is done"
+fi
