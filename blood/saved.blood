@@ -15,7 +15,7 @@ namespace given
 
 struct State { root: str, spec: std.json.Value, plan: Plan, tester: Tester, checks: Vec<std.json.Value>, cannot: Vec<std.json.Value>, files: Vec<Source>, wrote: Map<str, str>, from: Map<str, str>, failed: Map<str, str>, wanted: Vec<str> = [], unsteady: Vec<str> = [] }
 
-const NOT_IN_GIT: str = "answers tried nothing secret allowed set-up tester-set-up checking running by held held.err took ports program kept wanted asking"
+const NOT_IN_GIT: str = "answers tried nothing secret allowed set-up tester-set-up checking running by held held.err took ports program kept wanted asking not-checked.txt"
 
 fn State.save(mut s: State) needs { std.sys.Fs } fails { std.sys.IoError } {
     let at = "${s.root}/.given"
@@ -50,7 +50,14 @@ fn saved(root: str) -> Option<State> needs { std.sys.Fs } {
     let checks: Vec<std.json.Value> = []
     let cannot: Vec<std.json.Value> = []
     let kept = all_in("$root/checks/pieces")
-    for p in list(spec, "pieces") { if json_in(kept.lookup("${text(p, "id")}.json") ?? "") is .Some(c) { checks.append_move(list(c, "checks")); cannot.append_move(list(c, "cannot")) } }
+    // Line by line, because after putting the work of two people together there can be lines of both.
+    for p in list(spec, "pieces") { for l in (kept.lookup("${text(p, "id")}.json") ?? "").split("\n") {
+        let t = l.trim()
+        if !t.starts_with("{\"") || !(t.ends_with("}") || t.ends_with("},")) { continue }
+        let c = json_in(t) ?? continue
+        if has(c, "steps") { if !(checks.any { o => text(o, "id") == text(c, "id") }) { checks.push(c) } }
+        else if has(c, "piece") && !(cannot.any { o => encoded(o) == encoded(c) }) { cannot.push(c) }
+    } }
     let files: Vec<Source> = []
     all_in("$at/made").for_each { k, v => files.push(Source { path: k.clone(), text: v.clone() }) }
     .Some(State { root: root.clone(), spec, plan: Plan { v: plan, shared: named_in("$at/shared", "$root/out") }, tester: Tester { v: tester, files: named_in("$at/tester", "$root/checks/tester") }, checks, cannot, files, wrote: all_in("$at/wrote"), from: all_in("$at/from"), failed: all_in("$at/failed") })

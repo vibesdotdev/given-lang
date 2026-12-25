@@ -73,6 +73,7 @@ What you don't say, the AI decides, and tells you what it chose.
 - `out/` is an ordinary project. Read it, change it, and keep it in git, with `checks/`, `given.spec.json` and `.given/`.
 - A file that you changed by hand is yours. It is checked like the rest, and no AI writes over it. When an AI would have changed it, you are told, and can look at the difference and take it.
 - When you change your Given, only the pieces that it matters for are looked at again, and the checks that are still right stay as they are.
+- When two people changed the app, git puts their work together like any other. Then `given build` once, for what both of them touched.
 - For a build server: `given check --yes` needs no AI. It ends with an error when a check fails, and when your Given says something newer than the app.
 
 ## What isn't there yet

@@ -79,7 +79,7 @@ priv fn from_file(c: std.json.Value, file: str) -> bool { texts(c, "from").any {
 const NOTHING_YET: str = "Nothing was built here yet. First: given build"
 fn run_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
     let late = behind(s.root)?
-    if !late.is_empty() { tell("This is the app from before you changed ${std.text.join(late, ", ")}. For the new one: given build") }
+    if !late.is_empty() { tell("This is the app from before $late. For the new one: given build") }
     tell("Starting ${text(s.spec, "app")}.")
     let bad = r.start()?
     if !bad.is_empty() { r.stop()?; fail Stopped { why: bad } }
@@ -98,6 +98,6 @@ fn check_app(mut s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs
     let code = s.report(left, 0, 0)?
     let late = behind(s.root)?
     if late.is_empty() { return code }
-    tell("\nBut that is the app from before you changed ${std.text.join(late, ", ")}, and nothing here says if it does what is written there now. First: given build")
+    tell("\nBut that is the app from before $late, and nothing here says if it does what is written there now. First: given build")
     1
 }

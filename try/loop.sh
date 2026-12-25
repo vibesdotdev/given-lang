@@ -76,6 +76,16 @@ kill $other; app=$(head -1 .given/running/pids); run 0 stop; if ps -o stat= -g "
 given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
 
+if command -v git >/dev/null; then
+  g() { git -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1 || no "git $* went wrong"; }
+  g init .; printf 'asked\nsaid\nshaky\nbefore\n' > .gitignore; g add -A; g commit -m one
+  g checkout -b other; printf '# hello\n\nIt says "Hello, Ana" to Ana, shouting.\nIt is quick.\n' > hello.given; run 0 build --yes; g add -A; g commit -m other
+  g checkout -; printf '\nIt is friendly.\n' >> main.given; run 0 build --yes; g add -A; g commit -m mine
+  g merge other -m both
+  run 1 check --yes; said "the work of two people was put together"; run 0 build --yes; run 0 check --yes; [ "$(out/hello Ana)" = "HELLO, ANA" ] || no "the work of the other one is gone"
+  step "the work of two people is put together, and what they made both is made again"
+fi
+
 run 0 back; said "1  the first one"
 run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; grep -q 'shouting' hello.given && no "the Given isn't as it was"
 run 0 check --yes

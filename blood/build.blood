@@ -69,14 +69,15 @@ test "a check follows its sentence to another line" {
         assert encoded(moved(c, was, now)) == "{\"id\":\"x\",\"from\":[\"a.given:1\",\"a.given:3\",\"a.given:3\"],\"steps\":[{\"a\":1}]}"
     } else { assert false }
 }
-/// The files that are different since the app was built.
-fn behind(root: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+/// What happened since the app was built, or nothing.
+fn behind(root: str) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     let built = all_in("$root/.given/made")
     let out: Vec<str> = []
     let now = read_all(root, "main.given")?
     for f in now { if (built.lookup(f.path) ?? "") != f.text { out.push(f.path.clone()) } }
     built.for_each { k, _v => if !(now.any { f => f.path == k }) { out.push(k.clone()) } }
-    out
+    if !out.is_empty() { return "you changed ${std.text.join(out, ", ")}" }
+    if (std.sys.Fs.read_text("$root/.given/from/spec") ?? "") != words_of(now) { "the work of two people was put together" } else { "" }
 }
 
 /// Puts a file where it belongs, unless a person changed it since an AI wrote it: then it is theirs. True if it was written.
@@ -167,6 +168,10 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let since = std.sys.Clock.now()
     std.sys.Fs.make_dir_all("$root/.given")?
     std.sys.write_text("$root/.given/.gitignore", "${NOT_IN_GIT.replace(" ", "\n")}\n")?
+    // When two people's work is put together, both marks stay. That is the mark of nothing, so what it was for is looked at again.
+    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\n")?
+    std.sys.Fs.make_dir_all("$root/checks")?
+    std.sys.write_text("$root/checks/.gitattributes", "pieces/** merge=union\n")?
     try { std.sys.Fs.remove_tree("$root/.given/wanted")? } catch { std.sys.IoError { .. } => {} }
     let files = read_all(root, "main.given")?
     let first = saved(root).is_none()
@@ -233,7 +238,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     s.cannot = s.cannot.map { x => moved(x, old_files, s.files) }
     s.checks = []
     let checking: Vec<(str, Question)> = []
-    for q in check_questions(s.spec, s.plan, s.tester, old) {
+    for q in check_questions(s.spec, s.plan, s.tester, old, s.cannot) {
         let h = hash_of(rests_on(s.spec, q.0))
         if (s.from.lookup("checks/${q.0}") ?? "") == h { for c in old { if text(c, "piece") == q.0 { s.checks.push(c.clone()) } }; continue }
         s.from.insert("checks/${q.0}", h)
@@ -513,10 +518,10 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
         cannot.push("${text(c, "says")}  (${std.text.join(texts(c, "from"), ", ")})")
     }
     if !cannot.is_empty() {
-        std.sys.write_text("${s.root}/checks/not-checked.txt", "${std.text.join(cannot, "\n")}\n")?
+        std.sys.write_text("${s.root}/.given/not-checked.txt", "${std.text.join(cannot, "\n")}\n")?
         tell("\nNot checked, because I can't try it:")
         for i in 0..cannot.len() { if i < 6 || cannot.len() <= 8 { tell("  - ${cannot[i]}") } }
-        if cannot.len() > 8 { tell("  and ${cannot.len() - 6} more, in checks/not-checked.txt") }
+        if cannot.len() > 8 { tell("  and ${cannot.len() - 6} more, in .given/not-checked.txt") }
     }
     if !s.unsteady.is_empty() { tell("\nThis went wrong once, and was right the second time. Something isn't steady, in the app or in how it is tried:\n  - ${std.text.join(s.unsteady, "\n  - ")}") }
     if !s.wanted.is_empty() {

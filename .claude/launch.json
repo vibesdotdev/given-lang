@@ -1,6 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "members", "runtimeExecutable": "bun", "runtimeArgs": ["-e", "Bun.serve({ port: 4517, hostname: '127.0.0.1', fetch: () => new Response(Bun.file('out/members/page.html')) })"], "port": 4517 }
-  ]
-}
