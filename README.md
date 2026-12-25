@@ -71,7 +71,7 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 command = 'claude -p --tools ""'
 
 [ai.other]
-command = "another-ai"
+acp = "some-agent --acp"     # an agent that speaks the Agent Client Protocol
 at_once = 4
 
 [pool.both]
@@ -86,7 +86,7 @@ checks = "other"
 ask = true         # ask me before building
 ```
 
-A `given.config.toml` next to `main.given` is for everyone who builds that app. If somebody else's project says which command to use, you see it first and say yes or no. [All settings](SPEC.md#what-can-be-set). For now an AI is always a command.
+A `given.config.toml` next to `main.given` is for everyone who builds that app. If somebody else's project says which command to use, you see it first and say yes or no. [All settings](SPEC.md#what-can-be-set). Set an agent to ask before it does something: Given then says no, but what it does without asking, Given can't see.
 
 ## Given Studio
 

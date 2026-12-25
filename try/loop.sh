@@ -185,7 +185,15 @@ printf '[build]\npass = ["HOME"]\n' > given.config.toml; run 1 build --yes; said
 printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks given.spec.json out; run 1 build --yes; said "Your settings allow 2 questions"
 echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
 step "what is wrong in the settings is said, and a limit on questions holds"
-export GIVEN_AI="python3 '$ai'"; rm -f given.config.toml
+printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
+export TRY_MODELS="$at/models"; before=$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)
+run 0 build --yes; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
+[ "$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
+if ps -eo args= | grep -v grep | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
+sed -i.x 's/large/huge/' "$mine"; run 1 change --yes something else; said "It has: small, large"
+sed -i.x '/^model/d' "$mine"; (export TRY_SIGNED_OUT=1; run 1 change --yes something else); said "Authentication required. Start it yourself once"
+step "an agent that speaks ACP can be the AI, and gets no files and no terminal"
+export GIVEN_AI="python3 '$ai'"
 
 # Questions and stops before a build, for whoever turned them on.
 fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }

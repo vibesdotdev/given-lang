@@ -48,6 +48,8 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         "read" => read(".", words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len()).map { w => std.path.normalize(w) }, how)?
         "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
+        // For ask.blood.
+        "answer-over-acp" => { answer_over_acp(words[1], words[2])?; return 0 }
         // For the tester, which can't do this itself.
         "restart" => { let bad = restart(".", remembered(".", "plan.json") ?? { fail Stopped { why: NOTHING_YET } })?; if bad.is_empty() { 0 } else { tell(bad); 1 } }
         "take" => { if words.len() < 2 { tell("Which file? Like: given take ${called(".", "server.ts")}"); return 2 }; hold(".")?; let s = loaded(".")?; for w in words.slice(1, words.len()) { s.take(w)? }; 0 }

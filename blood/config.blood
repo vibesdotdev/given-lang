@@ -12,7 +12,10 @@ fn own_config() -> str needs { std.sys.Env } { "${folder(ai_file())}/config.toml
 struct Entry { at: str, section: str, key: str, what: str, value: str, many: Vec<str> }
 
 /// An AI that somebody named. `theirs`: the project named it, and not the person who builds.
-struct Named { name: str, command: str, at_once: u64, theirs: bool }
+/// `acp`: the command is an agent that speaks ACP, and `model` is what it should answer with.
+struct Named { name: str, command: str, acp: bool = false, model: str = "", at_once: u64, theirs: bool }
+/// What makes it this AI and no other. Answers are kept under it.
+fn Named.is(a: Named) -> str { if a.acp { "acp ${a.model} ${a.command}" } else { a.command.clone() } }
 struct Pool { name: str, uses: Vec<str>, spread: bool }
 struct Settings { ais: Vec<Named> = [], pools: Vec<Pool> = [], roles: Vec<(str, str)> = [], questions: u64 = 0, tries: u64 = 8, passes: Vec<str> = [], ask: bool = false, approve: Vec<str> = [] }
 
@@ -110,9 +113,15 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
                 if theirs && own.contains(name) { continue }
                 if !(s.ais.any { a => a.name == name }) { s.ais.push(Named { name: name.clone(), command: "", at_once: AT_ONCE, theirs }) }
                 for i in 0..s.ais.len() { if s.ais[i].name == name {
-                    if e.key == "command" { e.is("text")?; s.ais[i].command = e.value.clone() }
+                    if e.key == "command" || e.key == "acp" {
+                        e.is("text")?
+                        if !s.ais[i].command.is_empty() && s.ais[i].acp != (e.key == "acp") { fail bad(e.at, "An AI has a command or acp, and not both.") }
+                        s.ais[i].command = e.value.clone()
+                        s.ais[i].acp = e.key == "acp"
+                    }
+                    else if e.key == "model" { e.is("text")?; s.ais[i].model = e.value.clone() }
                     else if e.key == "at_once" { s.ais[i].at_once = e.number()? }
-                    else { fail bad(e.at, "An AI has a command and at_once, and no ${e.key}.") }
+                    else { fail bad(e.at, "An AI has a command or acp, at_once and model, and no ${e.key}.") }
                 } }
             } else {
                 if !(s.pools.any { p => p.name == name }) { s.pools.push(Pool { name: name.clone(), uses: [], spread: true }) }
@@ -144,7 +153,7 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
 }
 /// Everything that is named has to be there.
 priv fn Settings.holds(s: Settings) fails { Stopped } {
-    for a in s.ais { if a.command.trim().is_empty() { fail Stopped { why: "The AI \"${a.name}\" in your settings has no command." } } }
+    for a in s.ais { if a.command.trim().is_empty() { fail Stopped { why: "The AI \"${a.name}\" in your settings has no command, and no acp." } }; if !a.model.is_empty() && !a.acp { fail Stopped { why: "\"model\" is for an AI with acp. For \"${a.name}\", put it in the command." } } }
     for p in s.pools {
         if p.uses.is_empty() { fail Stopped { why: "The pool \"${p.name}\" has nobody in it. It needs: use = [\"NAME\"]" } }
         if (s.ais.any { a => a.name == p.name }) { fail Stopped { why: "\"${p.name}\" is an AI and a pool. Give one of them another name." } }
@@ -185,7 +194,7 @@ fn Settings.shown(s: Settings) -> str {
         if r == "default" || mine { out.push("$r: ${if p.uses.is_empty() { "nobody yet" } else if p.uses.len() == 1 { p.uses[0].clone() } else { "${std.text.join(p.uses, ", ")} (${if p.spread { "all at once" } else { "in this order, the next when one gives no answer" }})" }}") }
     }
     out.push("")
-    for a in s.ais { out.push("${a.name}: ${a.command}${if a.theirs { "  (from $OURS)" } else { "" }}") }
+    for a in s.ais { out.push("${a.name}: ${a.command}${if a.acp { "  (acp${if a.model.is_empty() { "" } else { ", ${a.model}" }})" } else { "" }}${if a.theirs { "  (from $OURS)" } else { "" }}") }
     std.text.join(out, "\n")
 }
 

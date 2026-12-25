@@ -44,6 +44,13 @@ fn agreed_now(root: str, before: Vec<str>, new: Vec<str>) needs { std.sys.Env, s
     std.sys.Fs.make_dir_all(folder(to))?
     std.sys.write_text(to, std.text.join(all, "\n"))?
 }
+/// How it is asked: a command that reads the question and writes the answer. For an agent, that is Given itself.
+priv fn Named.runs(a: Named, here: str) -> str {
+    if !a.acp { return a.command.clone() }
+    // The shell asks who started it, the way hold.blood does. On a Mac that can be a path from the folder where Given was started.
+    "cd ${in_quotes(here)} && exec \"$$(readlink \"/proc/$$PPID/exe\" 2>/dev/null || ps -o comm= -p \"$$PPID\")\" answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}"
+}
+priv fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
 /// Everyone who may answer this.
 priv fn Ai.members(ai: Ai, q: Question) -> Vec<Named> { let p = ai.s.who(q.role); let out: Vec<Named> = []; for u in p.uses { for a in ai.s.ais { if a.name == u { out.push(a.clone()) } } }; out }
 priv fn key(command: str, q: Question) -> str { hash_of("$command\n${q.system}\n${q.asks}") }
@@ -76,12 +83,13 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
     let at = "${ai.root}/.given/answers"
     std.sys.Fs.make_dir_all(at)?
     let who = all.map { q => ai.members(q) }
+    let here = std.sys.Fs.resolve(".")?
     let spread = all.map { q => ai.s.who(q.role).spread }
     // Where the answer is. Whoever of them gave it, it counts.
     let where_ = all.map { _q => "" }
     let left: Vec<u64> = []
     for i in 0..all.len() {
-        for a in who[i] { if where_[i].is_empty() && std.sys.Fs.exists("$at/${key(a.command, all[i])}")? { where_[i] = key(a.command, all[i]) } }
+        for a in who[i] { if where_[i].is_empty() && std.sys.Fs.exists("$at/${key(a.is(), all[i])}")? { where_[i] = key(a.is(), all[i]) } }
         if where_[i].is_empty() { left.push(i) } else { ai.kept += 1 }
     }
     for i in left { if who[i].is_empty() { fail Stopped { why: NO_AI } } }
@@ -116,15 +124,15 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             }
             left = later
             if some.is_empty() { break }
-            for x in some { std.sys.write_text("$at/${key(x.1.command, all[x.0])}.asked", "${all[x.0].system}\n\n${all[x.0].asks}")? }
+            for x in some { std.sys.write_text("$at/${key(x.1.is(), all[x.0])}.asked", "${all[x.0].system}\n\n${all[x.0].asks}")? }
             let children = Vec.new_linear<std.sys.IoChild>()
             let pids: Vec<str> = []
             let started: Vec<(u64, Named)> = []
             let not: Vec<(u64, Named)> = []
             for x in some {
                 let (i, a) = x.clone()
-                let k = key(a.command, all[i])
-                let c = shell(a.command, std.sys.temp_dir(), .None, 1800)
+                let k = key(a.is(), all[i])
+                let c = shell(a.runs(here), std.sys.temp_dir(), .None, 1800)
                 let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
                 try {
                     let child = std.sys.spawn_io(c, options)?
@@ -140,7 +148,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             let n: u64 = 0
             Vec.drain_with(move children) { move child => {
                 let (i, a) = started[n].clone()
-                let k = key(a.command, all[i])
+                let k = key(a.is(), all[i])
                 n += 1
                 // Whoever waits sees that it goes on.
                 try { while child.wait_within(60000000000)? is .None && minutes < 60 { minutes += 1; tell("  still at it, ${counted(minutes, "minute")} so far") } } catch { std.sys.IoError { .. } => {} }
@@ -184,7 +192,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
     out
 }
 /// An answer that can't be used isn't kept, so that asking again is really asking.
-fn Ai.forget(ai: Ai, q: Question) needs { std.sys.Fs } { for a in ai.members(q) { try { std.sys.Fs.remove("${ai.root}/.given/answers/${key(a.command, q)}")? } catch { std.sys.IoError { .. } => {} } } }
+fn Ai.forget(ai: Ai, q: Question) needs { std.sys.Fs } { for a in ai.members(q) { try { std.sys.Fs.remove("${ai.root}/.given/answers/${key(a.is(), q)}")? } catch { std.sys.IoError { .. } => {} } } }
 fn Ai.ask(mut ai: Ai, q: Question) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } { ai.ask_all([q.clone()])?[0].clone() }
 
 /// The files in an answer. Each begins with a line "=== FILE path", and the last one ends with "=== END".
