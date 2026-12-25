@@ -1,0 +1,543 @@
+=== FILE plan.json
+{
+  "setup": [],
+  "rests_on": [],
+  "ports": [{ "name": "SERVER", "likes": 3000 }],
+  "start": [
+    {
+      "name": "server",
+      "run": "PORT=\"$PORT_SERVER\" DATA_FILE=\"$GIVEN_DATA/plants.json\" node server.js",
+      "ready": "node -e \"require('http').get('http://localhost:$PORT_SERVER/api/plants', { agent: false }, r => { r.resume(); process.exitCode = r.statusCode === 200 ? 0 : 1 }).on('error', () => { process.exitCode = 1 })\"",
+      "stop": ""
+    }
+  ],
+  "clean": "",
+  "passes": [
+    {
+      "says": "The app, both the server and what runs in the page, is written in JavaScript.",
+      "run": "node --check server.js && node --check src/http.js && node --check src/storage.js && node --check src/plants.js && node --check public/app.js && node -e \"const fs = require('fs'); const wrong = []; if (JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts.start !== 'node server.js') wrong.push('package.json does not start server.js'); if (!fs.readFileSync('public/index.html', 'utf8').includes('src=\\x22/app.js\\x22')) wrong.push('public/index.html does not load /app.js'); if (wrong.length) { console.error(wrong.join(', ')); process.exitCode = 1 }\"",
+      "uses": true,
+      "from": ["main.given:4"]
+    },
+    {
+      "says": "The server is made with Node and only the modules that come with it.",
+      "run": "node -e \"const fs = require('fs'); const files = ['server.js', ...fs.readdirSync('src').map(f => 'src/' + f)]; const used = files.flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/(?:from|import|require)[ (]*['\\x22]([^'\\x22]+)['\\x22]/g)].map(m => m[1])); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); const wrong = used.filter(n => !n.startsWith('node:') && !n.startsWith('.')); if (pkg.dependencies || pkg.devDependencies || pkg.optionalDependencies || pkg.peerDependencies) wrong.push('packages in package.json'); if (!pkg.engines.node) wrong.push('package.json does not ask for node'); if (!used.includes('node:http')) wrong.push('node:http is not used'); if (wrong.length) { console.error('Not only what Node brings: ' + wrong.join(', ')); process.exitCode = 1 }\"",
+      "uses": true,
+      "from": ["main.given:4"]
+    }
+  ],
+  "places": [
+    { "name": "page", "at": "http://localhost:$PORT_SERVER/", "is": "a web page" },
+    { "name": "endpoints", "at": "http://localhost:$PORT_SERVER", "is": "an HTTP address, with JSON under /api/plants" }
+  ],
+  "opens": "page",
+  "chosen": [
+    "Other devices in the same network can open the page, not only the computer that runs it.",
+    "An open page asks for news every 3 seconds.",
+    "\"That did not work. Please try again.\" appears at the bottom of the window, so that it is seen wherever somebody has scrolled to.",
+    "In front of who watered a plant last it says \"Watered last:\"."
+  ],
+  "good_to_know": [
+    "The plants are saved in $GIVEN_DATA/plants.json. Keep a copy of that file if you want a backup.",
+    "Others in the same network open the page with the name or address of this computer, followed by :$PORT_SERVER. Windows may ask once whether Node may be reached from the network."
+  ],
+  "owns": [
+    {
+      "piece": "main",
+      "files": [
+        {
+          "path": "src/plants.js",
+          "has": "ES module with the rules for plants. Imports randomUUID from 'node:crypto', HttpError from './http.js', loadPlants and savePlants from './storage.js'; only node: modules and relative files, nothing else. One export: `export async function openPlants(file: string): Promise<{ list(): Plant[], add(body: object): Promise<Plant>, water(id: string, body: object): Promise<Plant> }>`. Plant is the typedef in src/storage.js: { id: string, name: string, place: string, wateredBy: string | null, wateredAt: string | null }. openPlants awaits loadPlants(file) and lets its error through, so that the app stops. list() returns, synchronously, the plants that are saved, in the order they were written down. add and water get the parsed body, which is always a JSON object (not null, not an array) with unchecked properties, and resolve only after savePlants has resolved. Refusals are thrown (as a rejected promise) as new HttpError(status, message). add(body): trims body.name and body.place; checks in this order: name missing, not a string or empty after trimming: 400 'What is the plant called?'; place likewise: 400 'Where does it stand?'; either longer than 100 characters after trimming, counted as [...text].length: 400 'That is too long.'; name taken, compared with toLowerCase(): 409 `There is a ${name of the plant already there} already.`; otherwise appends { id: randomUUID(), name, place, wateredBy: null, wateredAt: null } and returns it. water(id, body): no plant with that id: 404 'There is no such plant.' (checked before by); by missing, not a string or empty after trimming: 400 'Who are you?'; longer than 100: 400 'That is too long.'; otherwise returns the plant with wateredBy set to the trimmed by and wateredAt to new Date().toISOString(). Changes run strictly one after another, through one promise chain: each looks at the current plants (including the check for a taken name) and takes the time when its turn comes, builds a new array without altering the old one or its plants, awaits savePlants(file, newArray), and only then makes the new array the current one. When savePlants fails its error is passed on as it is (server.js answers 500), the current plants stay as they were, and the changes waiting behind it still run."
+        },
+        {
+          "path": "public/app.js",
+          "has": "ES module that runs in the page, loaded by public/index.html; exports nothing, imports nothing. All markup and styles exist already: it makes no classes, no style attributes and no HTML strings, and writes texts only with textContent. Messages are shown by setting textContent and hidden = false, and removed with hidden = true and an empty textContent. Elements by id in index.html: #visitor-name (input 'Your name'), #visitor-error (alert under it), #no-plants (p 'No plants yet.', starts hidden), #plants (ul, starts hidden), #plant-template (template with one li that holds .plant-name (h2), .plant-place (p), .plant-watered (span for exactly 'Ana, today' or 'never') and one button 'Water'), #new-plant (form), #plant-name and #plant-place (its inputs), #new-plant-error (alert in the form), #failure (alert at the bottom of the window, which already contains the text 'That did not work. Please try again.', so only its hidden is changed). Visitor: at the start #visitor-name gets localStorage 'plants.name' or ''; on every input event the value is stored there as typed, and #visitor-error is removed once the trimmed value isn't empty. Loading: GET /api/plants at once, every 3 seconds, and when the document becomes visible again, with AbortSignal.timeout(10000); an answer is thrown away when a newer load has already been shown or a save has succeeded since it was asked for, so that old news never replaces newer. Showing: exactly one of #plants and #no-plants is visible after the first answer; an li is kept per plant id and changed in place, new ones are appended in the order of the answer, li without a plant are removed, so focus and typed text are never lost; the day is worked out again each time. Day: calendar days between wateredAt and now in the local time of the device (difference of the local midnights, divided by 86400000 and rounded, at least 0): 0 'today', 1 'yesterday', otherwise `${n} days ago`; the text is `${wateredBy}, ${day}`, or 'never' when wateredBy is null. Water: with an empty trimmed name nothing is sent, #visitor-error says 'Who are you?' and #visitor-name gets the focus; otherwise POST /api/plants/{id}/water with { by: trimmed name }; on 200 the plant that came back is shown at once and the list is loaded again; the error text of a 4xx answer goes into #visitor-error. Add: on submit of #new-plant (preventDefault; a second submit while one is under way is ignored) POST /api/plants with { name, place } as typed; the server does the checking; on 201 the form is reset, #new-plant-error removed, and the plant that came back shown at once at the end of the list, unless it is there already, and the list loaded again; the error text of a 4xx answer goes into #new-plant-error and the fields stay as they are. Every POST has Content-Type application/json. Failure: when fetch throws, or an answer has a status from 500 on or no readable JSON, nothing that was typed or shown changes, and #failure is shown. It is remembered separately for loading and for saving (water and add together); each is over when the next request of the same kind gets an answer below 500, and #failure is hidden when neither is failing."
+        }
+      ]
+    }
+  ]
+}
+=== FILE package.json
+{
+  "name": "plants",
+  "version": "1.0.0",
+  "description": "Who watered the plants in the office last",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.10"
+  }
+}
+=== FILE .gitignore
+data/
+node_modules/
+=== FILE .gitattributes
+* text=auto eol=lf
+=== FILE server.js
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { HttpError, readJsonObject, sendJson } from './src/http.js';
+import { openPlants } from './src/plants.js';
+
+const port = process.env.PORT || 3000;
+const dataFile =
+  process.env.DATA_FILE || fileURLToPath(new URL('data/plants.json', import.meta.url));
+
+const plants = await openPlants(dataFile);
+
+const routes = [
+  [/^\/$/, { GET: sendFile('index.html', 'text/html') }],
+  [/^\/app\.js$/, { GET: sendFile('app.js', 'text/javascript') }],
+  [/^\/styles\.css$/, { GET: sendFile('styles.css', 'text/css') }],
+  [/^\/api\/plants$/, {
+    GET: (request, response) => sendJson(response, 200, { plants: plants.list() }),
+    POST: async (request, response) =>
+      sendJson(response, 201, await plants.add(await readJsonObject(request))),
+  }],
+  [/^\/api\/plants\/([^/]+)\/water$/, {
+    POST: async (request, response, id) =>
+      sendJson(response, 200, await plants.water(id, await readJsonObject(request))),
+  }],
+];
+
+function sendFile(name, type) {
+  const file = new URL(`public/${name}`, import.meta.url);
+  return async (request, response) => {
+    const content = await readFile(file);
+    response.writeHead(200, {
+      'Content-Type': `${type}; charset=utf-8`,
+      'Content-Length': content.length,
+      'Cache-Control': 'no-cache',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:",
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.end(content);
+  };
+}
+
+async function handle(request, response) {
+  const path = request.url.split('?')[0];
+  const route = routes.find(([pattern]) => pattern.test(path));
+  if (!route) {
+    throw new HttpError(404, 'There is nothing here.');
+  }
+
+  const [pattern, methods] = route;
+  const method = request.method === 'HEAD' ? 'GET' : request.method;
+  if (!Object.hasOwn(methods, method)) {
+    response.setHeader('Allow', Object.keys(methods).join(', '));
+    throw new HttpError(405, 'That is not possible here.');
+  }
+
+  await methods[method](request, response, pattern.exec(path)[1]);
+}
+
+const server = createServer(async (request, response) => {
+  try {
+    await handle(request, response);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      sendJson(response, error.status, { error: error.message });
+    } else {
+      console.error(error);
+      sendJson(response, 500, { error: 'That did not work. Please try again.' });
+    }
+  }
+});
+
+server.listen(port, () => {
+  console.log(`Plants is running at http://localhost:${port}`);
+});
+=== FILE src/http.js
+const MAX_BODY_BYTES = 1024 * 1024;
+
+/** A refusal: its message is sent to the browser as it is. */
+export class HttpError extends Error {
+  /**
+   * @param {number} status
+   * @param {string} message
+   */
+  constructor(status, message) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+/**
+ * Reads the body of a request; throws an HttpError 400 when it isn't a JSON object.
+ *
+ * @param {import('node:http').IncomingMessage} request
+ * @returns {Promise<object>}
+ */
+export async function readJsonObject(request) {
+  const body = await readJson(request).catch(() => null);
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new HttpError(400, 'That could not be read.');
+  }
+  return body;
+}
+
+async function readJson(request) {
+  const chunks = [];
+  let size = 0;
+  // Leaving the loop early would close the connection before the answer is sent.
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) {
+      chunks.push(chunk);
+    }
+  }
+  if (size > MAX_BODY_BYTES) {
+    throw new Error('The body is too large.');
+  }
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+}
+
+/**
+ * @param {import('node:http').ServerResponse} response
+ * @param {number} status
+ * @param {object} body
+ */
+export function sendJson(response, status, body) {
+  const content = Buffer.from(JSON.stringify(body));
+  response.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Content-Length': content.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  response.end(content);
+}
+=== FILE src/storage.js
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+
+/**
+ * @typedef {object} Plant
+ * @property {string} id
+ * @property {string} name
+ * @property {string} place
+ * @property {string | null} wateredBy
+ * @property {string | null} wateredAt ISO 8601 in UTC; null exactly when wateredBy is null
+ */
+
+/**
+ * Reads the plants, and makes the file and its folder when they are missing.
+ * Throws when the file exists but can't be read or doesn't hold plants.
+ *
+ * @param {string} file
+ * @returns {Promise<Plant[]>}
+ */
+export async function loadPlants(file) {
+  try {
+    return parsePlants(await readFile(file));
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw new Error(`Can't read the plants in ${file}: ${error.message}`, { cause: error });
+    }
+  }
+  await mkdir(dirname(file), { recursive: true });
+  await savePlants(file, []);
+  return [];
+}
+
+/**
+ * Replaces the file as a whole; resolves once the plants are in it.
+ * When it rejects, the file is as it was. Calls must not overlap.
+ *
+ * @param {string} file
+ * @param {Plant[]} plants
+ * @returns {Promise<void>}
+ */
+export async function savePlants(file, plants) {
+  const temporary = `${file}.tmp`;
+  await writeFile(temporary, `${JSON.stringify({ plants }, null, 2)}\n`, { flush: true });
+  await replace(temporary, file);
+}
+
+function parsePlants(bytes) {
+  const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (!Array.isArray(data?.plants) || !data.plants.every(isPlant)) {
+    throw new Error('it is not a list of plants');
+  }
+  return data.plants;
+}
+
+function isPlant(plant) {
+  return (
+    isText(plant?.id) &&
+    isText(plant.name) &&
+    isText(plant.place) &&
+    (plant.wateredBy === null
+      ? plant.wateredAt === null
+      : isText(plant.wateredBy) && !Number.isNaN(Date.parse(plant.wateredAt)))
+  );
+}
+
+function isText(value) {
+  return typeof value === 'string' && value !== '';
+}
+
+// On Windows a file can't be replaced while a virus scanner or a backup has it open.
+async function replace(from, to) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      if (attempt === 10 || !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) {
+        throw error;
+      }
+      await wait(attempt * 20);
+    }
+  }
+}
+=== FILE public/index.html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9f3ea">
+  <title>Plants</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 27C3 11 13 4 28 4c0 15-7 25-19 21' fill='%232c6e49'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Plants</h1>
+
+    <div class="field">
+      <label for="visitor-name">Your name</label>
+      <input id="visitor-name" type="text" maxlength="100" autocomplete="name" aria-describedby="visitor-error">
+      <p id="visitor-error" class="message" role="alert" hidden></p>
+    </div>
+
+    <p id="no-plants" class="empty" hidden>No plants yet.</p>
+    <ul id="plants" class="plants" role="list" hidden></ul>
+
+    <form id="new-plant" class="card new-plant" novalidate>
+      <h2>New plant</h2>
+      <div class="field">
+        <label for="plant-name">Plant</label>
+        <input id="plant-name" type="text" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="plant-place">Place</label>
+        <input id="plant-place" type="text" autocomplete="off">
+      </div>
+      <p id="new-plant-error" class="message" role="alert" hidden></p>
+      <button type="submit">Add</button>
+    </form>
+
+    <p id="failure" class="message failure" role="alert" hidden>That did not work. Please try again.</p>
+  </main>
+
+  <template id="plant-template">
+    <li class="card plant">
+      <div class="plant-text">
+        <h2 class="plant-name"></h2>
+        <p class="plant-place"></p>
+        <p>Watered last: <span class="plant-watered"></span></p>
+      </div>
+      <button type="button">Water</button>
+    </li>
+  </template>
+</body>
+</html>
+=== FILE public/styles.css
+:root {
+  color-scheme: light;
+  --background: #e9f3ea;
+  --surface: #fafdfa;
+  --text: #1c3526;
+  --text-soft: #456150;
+  --green: #2c6e49;
+  --green-dark: #1f5236;
+  --line: #cbdfd0;
+  --field-line: #6a947a;
+  --warning: #873617;
+  --warning-surface: #fdf1ea;
+  --radius: 0.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 4rem 2rem 5rem;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  color: var(--green-dark);
+  font-size: 2.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+h2 {
+  color: var(--green-dark);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.field {
+  display: grid;
+  gap: 0.5rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+button {
+  min-height: 3rem;
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+input {
+  width: 100%;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--field-line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+button {
+  padding: 0.5rem 1.75rem;
+  border: 0;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--green-dark);
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+.card {
+  padding: 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--surface);
+}
+
+.plants {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.plant-text {
+  display: grid;
+  gap: 0.375rem;
+  color: var(--text-soft);
+}
+
+.plant-watered {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--text-soft);
+}
+
+.new-plant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.new-plant button {
+  justify-self: start;
+}
+
+.message {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: var(--warning-surface);
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.failure {
+  position: sticky;
+  bottom: 1rem;
+  border: 1px solid currentColor;
+}
+
+@media (max-width: 32rem) {
+  main {
+    gap: 2.5rem;
+    padding: 2.5rem 1.25rem 4rem;
+  }
+
+  .card {
+    padding: 1.5rem;
+  }
+
+  .plant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .new-plant button {
+    justify-self: stretch;
+  }
+}
+=== END

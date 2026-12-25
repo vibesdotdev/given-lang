@@ -1,0 +1,65 @@
+=== FILE split_app/paid.py
+import re
+from typing import List, Optional, Tuple
+
+from split_app.common import SplitError, add_payment, format_amount
+
+USAGE = "Use it like this: split paid Ana 30 pizza --for Ben,Cleo."
+
+
+def run(words: List[str]) -> List[str]:
+    rest, for_text = _take_out_for(words)
+    if len(rest) < 3 or any(word.startswith("--") for word in rest):
+        raise SplitError(USAGE)
+    what = _clean(" ".join(rest[2:]))
+    if not what:
+        raise SplitError(USAGE)
+
+    cents = _parse_amount(rest[1])
+    by = _parse_name(rest[0])
+    for_names = None
+    if for_text is not None:
+        for_names = [_parse_name(name) for name in for_text.split(",")]
+
+    return [_answer(add_payment(by, cents, what, for_names))]
+
+
+def _take_out_for(words: List[str]) -> Tuple[List[str], Optional[str]]:
+    """Split the words into those without --for and the text given to --for."""
+    if "--for" not in words:
+        return words, None
+    at = words.index("--for")
+    value = words[at + 1:at + 2]
+    rest = words[:at] + words[at + 2:]
+    if words.count("--for") > 1 or not value or not value[0].strip():
+        raise SplitError(USAGE)
+    return rest, value[0]
+
+
+def _clean(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _parse_amount(text: str) -> int:
+    if re.fullmatch(r"[0-9]+(\.[0-9]{1,2})?", text):
+        euros, _, decimals = text.partition(".")
+        cents = int(euros + decimals.ljust(2, "0"))
+        if cents > 0:
+            return cents
+    raise SplitError(f"{text} is not an amount.")
+
+
+def _parse_name(text: str) -> str:
+    name = _clean(text)
+    if not name or "," in name:
+        raise SplitError("A name can't be empty or have a comma in it.")
+    return name
+
+
+def _answer(payment: dict) -> str:
+    amount = format_amount(payment["cents"])
+    answer = f"{payment['by']} paid {amount} for {payment['what']}"
+    if payment["for"] is not None:
+        answer += f" ({', '.join(payment['for'])})"
+    return answer + "."
+=== END

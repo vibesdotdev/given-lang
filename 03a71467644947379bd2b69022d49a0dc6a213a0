@@ -1,0 +1,362 @@
+{
+  "checks": [
+    {
+      "id": "each-word-starts-its-piece",
+      "says": "split paid, split list and split settle each start the piece of that name, with the words that come after it.",
+      "from": ["main.given:6", "main.given:7", "main.given:8", "main.given:1"],
+      "steps": [
+        {"run": ["paid", "Ana Maria", "30", "pizza", "--for", "Ben,Cleo"], "ends": 0, "out": "Ana Maria paid 30.00 for pizza (Ben, Cleo).", "err": ""},
+        {"run": ["list"], "ends": 0, "out": "Ana Maria 30.00 pizza (Ben, Cleo)\nTogether 30.00", "err": ""},
+        {"run": ["settle"], "ends": 0, "out": "Ben gives Ana Maria 15.00\nCleo gives Ana Maria 15.00", "err": ""}
+      ]
+    },
+    {
+      "id": "help-names-the-commands",
+      "says": "split alone, split --help and split -h show a short help that names the three commands, and end with 0.",
+      "from": ["main.given:6", "main.given:7", "main.given:8"],
+      "steps": [
+        {"run": [], "ends": 0, "out": {"has": ["split paid", "split list", "split settle"]}, "err": ""},
+        {"run": ["--help"], "ends": 0, "out": {"has": ["split paid", "split list", "split settle"]}, "err": ""},
+        {"run": ["-h"], "ends": 0, "out": {"has": ["split paid", "split list", "split settle"]}, "err": ""}
+      ]
+    },
+    {
+      "id": "unknown-command-refused",
+      "says": "An unknown subcommand is refused with one plain sentence on the error output that has the word as it was typed, and nothing is saved.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["pay", "Ana", "30", "pizza"], "ends": 1, "out": "", "err": "There is no command called pay."},
+        {"run": ["List"], "ends": 1, "out": "", "err": "There is no command called List."},
+        {"run": ["--version"], "ends": 1, "out": "", "err": "There is no command called --version."},
+        {"files": []}
+      ]
+    },
+    {
+      "id": "missing-or-extra-words-refused",
+      "says": "Missing or extra words give one plain sentence on the error output, nothing on the normal output, and the command ends with 1.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid"], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["list", "all"], "ends": 1, "out": "", "err": "split list takes nothing after it."},
+        {"run": ["settle", "now"], "ends": 1, "out": "", "err": "split settle takes nothing after it."},
+        {"files": []}
+      ]
+    },
+    {
+      "id": "saved-in-split-json",
+      "says": "Every payment is kept in split.json in the order in which it was written down, in whole cents, and is still there for the next command.",
+      "from": ["main.given:4", "main.given:10"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"], "out": "Ana paid 30.00 for pizza."},
+        {"run": ["paid", "Ben", "12.5", "taxi", "home", "--for", "Cleo,Ana"], "out": "Ben paid 12.50 for taxi home (Cleo, Ana)."},
+        {"run": ["paid", "Ana", "0.05", "gum"], "out": "Ana paid 0.05 for gum."},
+        {"file": "split.json", "json": {"payments": [
+          {"who": "Ana", "cents": 3000, "what": "pizza", "for": null},
+          {"who": "Ben", "cents": 1250, "what": "taxi home", "for": ["Cleo", "Ana"]},
+          {"who": "Ana", "cents": 5, "what": "gum", "for": null}
+        ]}},
+        {"run": ["list"], "out": "Ana 30.00 pizza\nBen 12.50 taxi home (Cleo, Ana)\nAna 0.05 gum\nTogether 42.55", "err": ""}
+      ]
+    },
+    {
+      "id": "existing-file-is-continued",
+      "says": "Payments that are already in a split.json of the right shape are read, and a new one is added at the end.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": [\"Ben\", \"Cleo\"]}]}"},
+        {"run": ["paid", "Ben", "5", "taxi"], "out": "Ben paid 5.00 for taxi.", "err": ""},
+        {"file": "split.json", "json": {"payments": [
+          {"who": "Ana", "cents": 3000, "what": "pizza", "for": ["Ben", "Cleo"]},
+          {"who": "Ben", "cents": 500, "what": "taxi", "for": null}
+        ]}}
+      ]
+    },
+    {
+      "id": "kept-in-the-folder-of-use",
+      "says": "The payments are kept in the folder in which the command is used, apart from other folders, and not in the folder of the program.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "rome"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "paris"},
+        {"run": ["list"], "in": "rome", "out": "Ana 30.00 pizza\nTogether 30.00"},
+        {"run": ["list"], "in": "paris", "out": "Ben 5.00 taxi\nTogether 5.00"},
+        {"file": "split.json", "beside_program": true, "there": false}
+      ]
+    },
+    {
+      "id": "no-other-file-left",
+      "says": "No file other than split.json is left in the folder after a command has ended, and looking at an empty trip makes no file.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"run": ["list"], "out": "Nothing was paid yet.", "err": ""},
+        {"run": ["settle"], "out": "Nobody owes anything.", "err": ""},
+        {"files": []},
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"files": ["split.json"]},
+        {"run": ["paid", "Ben", "5", "taxi"]},
+        {"run": ["paid", "Ben", "ten", "taxi"], "ends": 1},
+        {"run": ["list"]},
+        {"run": ["settle"]},
+        {"files": ["split.json"]}
+      ]
+    },
+    {
+      "id": "many-paid-at-once",
+      "says": "When ten payments are written down at the same moment in a new folder, all are answered and each is kept exactly once and unmixed.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"repeat": 5, "steps": [
+          {"together": [
+            {"run": ["paid", "Ana", "1", "apples"], "in": "round{i}", "out": "Ana paid 1.00 for apples.", "err": ""},
+            {"run": ["paid", "Ben", "2", "bread"], "in": "round{i}", "out": "Ben paid 2.00 for bread.", "err": ""},
+            {"run": ["paid", "Cleo", "3", "cheese"], "in": "round{i}", "out": "Cleo paid 3.00 for cheese.", "err": ""},
+            {"run": ["paid", "Dan", "4", "dates", "--for", "Ana,Ben"], "in": "round{i}", "out": "Dan paid 4.00 for dates (Ana, Ben).", "err": ""},
+            {"run": ["paid", "Eva", "5", "eggs"], "in": "round{i}", "out": "Eva paid 5.00 for eggs.", "err": ""},
+            {"run": ["paid", "Finn", "6", "fish"], "in": "round{i}", "out": "Finn paid 6.00 for fish.", "err": ""},
+            {"run": ["paid", "Gus", "7", "grapes"], "in": "round{i}", "out": "Gus paid 7.00 for grapes.", "err": ""},
+            {"run": ["paid", "Hana", "8", "honey"], "in": "round{i}", "out": "Hana paid 8.00 for honey.", "err": ""},
+            {"run": ["paid", "Ida", "9", "ice"], "in": "round{i}", "out": "Ida paid 9.00 for ice.", "err": ""},
+            {"run": ["paid", "Jon", "10", "juice"], "in": "round{i}", "out": "Jon paid 10.00 for juice.", "err": ""}
+          ]},
+          {"file": "split.json", "in": "round{i}", "any_order": true, "json": {"payments": [
+            {"who": "Ana", "cents": 100, "what": "apples", "for": null},
+            {"who": "Ben", "cents": 200, "what": "bread", "for": null},
+            {"who": "Cleo", "cents": 300, "what": "cheese", "for": null},
+            {"who": "Dan", "cents": 400, "what": "dates", "for": ["Ana", "Ben"]},
+            {"who": "Eva", "cents": 500, "what": "eggs", "for": null},
+            {"who": "Finn", "cents": 600, "what": "fish", "for": null},
+            {"who": "Gus", "cents": 700, "what": "grapes", "for": null},
+            {"who": "Hana", "cents": 800, "what": "honey", "for": null},
+            {"who": "Ida", "cents": 900, "what": "ice", "for": null},
+            {"who": "Jon", "cents": 1000, "what": "juice", "for": null}
+          ]}},
+          {"files": ["split.json"], "in": "round{i}"}
+        ]}
+      ]
+    },
+    {
+      "id": "order-kept-while-others-write",
+      "says": "Payments that one person writes down one after the other stay in that order, also while somebody else writes in the same folder.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"together": [
+          {"repeat": 6, "steps": [{"run": ["paid", "Ana", "{i}", "pizza"], "in": "trip", "out": "Ana paid {i}.00 for pizza."}]},
+          {"repeat": 6, "steps": [{"run": ["paid", "Ben", "{i}", "taxi"], "in": "trip", "out": "Ben paid {i}.00 for taxi."}]}
+        ]},
+        {"run": ["list"], "in": "trip", "out": {"has_lines": ["Ana 1.00 pizza", "Ana 2.00 pizza", "Ana 3.00 pizza", "Ana 4.00 pizza", "Ana 5.00 pizza", "Ana 6.00 pizza"], "line_count": 13, "last_line": "Together 42.00"}},
+        {"run": ["list"], "in": "trip", "out": {"has_lines": ["Ben 1.00 taxi", "Ben 2.00 taxi", "Ben 3.00 taxi", "Ben 4.00 taxi", "Ben 5.00 taxi", "Ben 6.00 taxi"]}}
+      ]
+    },
+    {
+      "id": "reading-while-others-write",
+      "says": "A command that reads while payments are being written always finds whole content, never a missing or half-written file.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "trip"},
+        {"together": [
+          {"repeat": 20, "steps": [{"run": ["paid", "Ben", "1", "tea"], "in": "trip", "out": "Ben paid 1.00 for tea.", "err": ""}]},
+          {"repeat": 20, "steps": [{"run": ["paid", "Cleo", "1", "cake"], "in": "trip", "out": "Cleo paid 1.00 for cake.", "err": ""}]},
+          {"repeat": 30, "steps": [{"run": ["list"], "in": "trip", "out": {"has_lines": ["Ana 30.00 pizza"], "has": ["Together "]}, "err": ""}]},
+          {"repeat": 30, "steps": [{"run": ["list"], "in": "trip", "out": {"has_lines": ["Ana 30.00 pizza"], "has": ["Together "]}, "err": ""}]}
+        ]},
+        {"run": ["list"], "in": "trip", "out": {"line_count": 42, "last_line": "Together 70.00"}, "err": ""}
+      ]
+    },
+    {
+      "id": "interrupted-while-saving",
+      "says": "After split paid was interrupted at any moment, split.json has either the whole old or the whole new content, and the next payment can be written down.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"repeat": 30, "steps": [
+          {"run": ["paid", "Ana", "30", "pizza"], "in": "tens{i}"},
+          {"run": ["paid", "Ben", "5", "taxi"], "in": "tens{i}", "stop_after": "{i}0"},
+          {"run": ["list"], "in": "tens{i}", "out": {"one_of": ["Ana 30.00 pizza\nTogether 30.00", "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"]}, "err": ""},
+          {"run": ["paid", "Cleo", "1", "tea"], "in": "tens{i}", "out": "Cleo paid 1.00 for tea.", "err": ""}
+        ]},
+        {"repeat": 20, "steps": [
+          {"run": ["paid", "Ana", "30", "pizza"], "in": "fives{i}"},
+          {"run": ["paid", "Ben", "5", "taxi"], "in": "fives{i}", "stop_after": "{i}5"},
+          {"run": ["list"], "in": "fives{i}", "out": {"one_of": ["Ana 30.00 pizza\nTogether 30.00", "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"]}, "err": ""}
+        ]}
+      ]
+    },
+    {
+      "id": "invalid-json-left-alone",
+      "says": "When split.json is not valid JSON, all three subcommands say that it can't be read and leave it byte for byte as it was.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 30"},
+        {"file": "split.json", "keep": "before"},
+        {"run": ["paid", "Ben", "5", "taxi"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "before"},
+        {"run": ["list"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "before"},
+        {"run": ["settle"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "before"},
+        {"files": ["split.json"]}
+      ]
+    },
+    {
+      "id": "empty-file-left-alone",
+      "says": "When split.json is there but empty, all three subcommands say that it can't be read and leave it empty.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "text": ""},
+        {"file": "split.json", "keep": "before"},
+        {"run": ["paid", "Ben", "5", "taxi"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "before"}
+      ]
+    },
+    {
+      "id": "bytes-that-are-no-text",
+      "says": "When split.json holds bytes that are not text, all three subcommands say that it can't be read, without a traceback, and leave it as it was.",
+      "from": ["main.given:12", "main.given:11"],
+      "steps": [
+        {"write": "split.json", "hex": "fffe00c328"},
+        {"file": "split.json", "keep": "before"},
+        {"run": ["paid", "Ben", "5", "taxi"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "before"}
+      ]
+    },
+    {
+      "id": "wrong-shape-left-alone",
+      "says": "When split.json is valid JSON but not an object with a list of payments, all three subcommands say that it can't be read and leave it as it was.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "in": "number", "text": "{\"payments\": 5}"},
+        {"file": "split.json", "in": "number", "keep": "number"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "number", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "in": "number", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "in": "number", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "number", "same_as": "number"},
+        {"write": "split.json", "in": "bare", "text": "[]"},
+        {"file": "split.json", "in": "bare", "keep": "bare"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "bare", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "in": "bare", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "in": "bare", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "bare", "same_as": "bare"},
+        {"write": "split.json", "in": "nokey", "text": "{}"},
+        {"file": "split.json", "in": "nokey", "keep": "nokey"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "nokey", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "in": "nokey", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "in": "nokey", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "nokey", "same_as": "nokey"}
+      ]
+    },
+    {
+      "id": "wrong-payment-left-alone",
+      "says": "When a payment in split.json does not have the shape that the app writes, the file counts as unreadable and is left as it was.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "in": "textcents", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": \"3000\", \"what\": \"pizza\", \"for\": null}]}"},
+        {"file": "split.json", "in": "textcents", "keep": "textcents"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "textcents", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "in": "textcents", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "textcents", "same_as": "textcents"},
+        {"write": "split.json", "in": "halfcent", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 30.5, \"what\": \"pizza\", \"for\": null}]}"},
+        {"file": "split.json", "in": "halfcent", "keep": "halfcent"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "halfcent", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "in": "halfcent", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "halfcent", "same_as": "halfcent"},
+        {"write": "split.json", "in": "zero", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 0, \"what\": \"pizza\", \"for\": null}]}"},
+        {"file": "split.json", "in": "zero", "keep": "zero"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "zero", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "in": "zero", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "zero", "same_as": "zero"},
+        {"write": "split.json", "in": "nowho", "text": "{\"payments\": [{\"cents\": 3000, \"what\": \"pizza\", \"for\": null}]}"},
+        {"file": "split.json", "in": "nowho", "keep": "nowho"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "nowho", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["list"], "in": "nowho", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "nowho", "same_as": "nowho"},
+        {"write": "split.json", "in": "fornobody", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": []}]}"},
+        {"file": "split.json", "in": "fornobody", "keep": "fornobody"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "fornobody", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"run": ["settle"], "in": "fornobody", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "in": "fornobody", "same_as": "fornobody"}
+      ]
+    },
+    {
+      "id": "saving-impossible",
+      "says": "When split.json can't be written, split paid says so in one plain sentence, ends with 1, and nothing is changed.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"protect": true, "in": "new"},
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "new", "ends": 1, "out": "", "err": "split.json can't be written, so nothing was written down."},
+        {"files": [], "in": "new"},
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "used"},
+        {"file": "split.json", "in": "used", "keep": "before"},
+        {"protect": true, "in": "used"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "used", "ends": 1, "out": "", "err": "split.json can't be written, so nothing was written down."},
+        {"file": "split.json", "in": "used", "same_as": "before"}
+      ]
+    },
+    {
+      "id": "whole-cents-exact",
+      "says": "Amounts are kept and added up to the exact cent, also where floating point numbers would be off, and are shown with a point and two decimals only.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"run": ["paid", "Ana", "8.20", "tea"], "in": "small", "out": "Ana paid 8.20 for tea."},
+        {"run": ["paid", "Ana", "1.15", "gum"], "in": "small", "out": "Ana paid 1.15 for gum."},
+        {"run": ["paid", "Ana", "0.29", "nut"], "in": "small", "out": "Ana paid 0.29 for nut."},
+        {"file": "split.json", "in": "small", "json": {"payments": [
+          {"who": "Ana", "cents": 820, "what": "tea", "for": null},
+          {"who": "Ana", "cents": 115, "what": "gum", "for": null},
+          {"who": "Ana", "cents": 29, "what": "nut", "for": null}
+        ]}},
+        {"run": ["list"], "in": "small", "out": {"last_line": "Together 9.64"}},
+        {"run": ["paid", "Ana", "90071992547409.93", "castle"], "in": "big", "out": "Ana paid 90071992547409.93 for castle."},
+        {"run": ["paid", "Ben", "0.01", "key"], "in": "big", "out": "Ben paid 0.01 for key."},
+        {"run": ["list"], "in": "big", "out": "Ana 90071992547409.93 castle\nBen 0.01 key\nTogether 90071992547409.94"}
+      ]
+    },
+    {
+      "id": "letters-of-other-languages",
+      "says": "Names and things with letters beyond plain English are saved and shown unchanged.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"run": ["paid", "Jürgen", "4", "Käse", "--for", "Zoë,Łukasz"], "out": "Jürgen paid 4.00 for Käse (Zoë, Łukasz).", "err": ""},
+        {"file": "split.json", "json": {"payments": [{"who": "Jürgen", "cents": 400, "what": "Käse", "for": ["Zoë", "Łukasz"]}]}},
+        {"run": ["list"], "out": "Jürgen 4.00 Käse (Zoë, Łukasz)\nTogether 4.00", "err": ""}
+      ]
+    },
+    {
+      "id": "people-sorted-by-name",
+      "says": "People are ordered by name without regard to capitals, and by the exact spelling where that is equal.",
+      "from": ["settle.given:6"],
+      "steps": [
+        {"run": ["paid", "Dan", "40", "pizza", "--for", "Cleo,ben,ana,Ana"]},
+        {"run": ["settle"], "out": "Ana gives Dan 10.00\nana gives Dan 10.00\nben gives Dan 10.00\nCleo gives Dan 10.00", "err": ""}
+      ]
+    }
+  ],
+  "cannot": [
+    {"says": "That split.json is whole after an interruption at every possible instant, or after a power cut: only some moments can be tried.", "from": ["main.given:4"]},
+    {"says": "That it runs on a computer where nothing but Python was ever installed.", "from": ["main.given:3"]}
+  ],
+  "looks": [
+    {
+      "id": "sentences-for-what-goes-wrong",
+      "says": "Look whether each error is a plain sentence that tells somebody who is not a programmer what went wrong and what to do.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "trip"},
+        {"run": ["pay", "Ben", "5", "taxi"], "in": "trip", "ends": 1},
+        {"run": ["paid", "Ben"], "in": "trip", "ends": 1},
+        {"run": ["paid", "Ben", "12,50", "taxi"], "in": "trip", "ends": 1},
+        {"run": ["paid", "Ben,Cleo", "5", "taxi"], "in": "trip", "ends": 1},
+        {"run": ["paid", "Ben", "5", "taxi", "--fro", "Ana"], "in": "trip", "ends": 1},
+        {"run": ["paid", "Ben", "5", "taxi", "--for"], "in": "trip", "ends": 1},
+        {"run": ["list", "all"], "in": "trip", "ends": 1},
+        {"run": ["settle", "now"], "in": "trip", "ends": 1},
+        {"protect": true, "in": "trip"},
+        {"run": ["paid", "Ben", "5", "taxi"], "in": "trip", "ends": 1},
+        {"write": "split.json", "in": "damaged", "text": "{\"payments\": 5}"},
+        {"run": ["list"], "in": "damaged", "ends": 1}
+      ]
+    }
+  ]
+}

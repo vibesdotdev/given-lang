@@ -1,0 +1,1358 @@
+When `GIVEN_NOTHING` is set, the stand-in answers every API call with `{}`. Any step that kept an id therefore failed before its check got to what it looks at.
+
+The fix is in `keep` in `run.js`: when the app was not started, a part missing from an answer is now kept as a made-up word, and the check goes on. The stand-in still answers `{}`, so checks that look at an answer still fail there on what they look at. With the real app, a missing part still fails the step as described. No other file has changed, and I haven't run the tester with this fix.
+
+=== FILE tester.json
+{"setup":["npm install --no-package-lock --no-audit --no-fund","npx playwright install chromium"],"run":"node tester.js","steps":"A check has a list of steps, done one after the other. The first step that goes wrong ends the check, and the check has failed. A step is a JSON object; \"do\" says which one it is. Anything in a step that is not described here makes the check unusable.\n\nALL CHECKS USE THE SAME APP, about 6 at a time. There are plants of other checks in the list, before, between and after yours. So put {n} in the name of every plant, never count all plants, and never expect a list to be empty or a plant to be the first.\n\nWORDS IN TEXTS\n\"{n}\" in any text is a word of exactly 8 small letters and digits, beginning with a letter. It is different for every check and the same all through one: \"Fern {n}\". \"{i}\" is the number of the round inside \"times\" and \"together\". Other words are those that \"send\" kept with \"keep\". A text that is only such a word, like \"{plant}\", becomes the kept value itself, also when that is an object. A word in braces that nobody has kept makes the check unusable. The app has no secrets, so there is no word for one.\n\nWHO\nEvery step at the page can have \"who\", any name: {\"who\": \"Ana\"}. Each who has a browser of their own, with its own storage, apart from all others. Without \"who\" it is one and the same nameless person.\n\nTHINGS\n\"what\" and \"of\" name a thing on the page. Only what can be seen counts: hidden, transparent, clipped or empty things are not there. Exactly one of these:\n{\"button\": \"Water\"} a button with exactly this on it.\n{\"field\": \"Your name\"} a field to type in whose visible label is exactly this, or has a line that is exactly this.\n{\"heading\": \"Plants\", \"level\": 1} a heading that is exactly this. \"level\" can be left out; 1 is the main heading.\n{\"alert\": \"Who are you?\"} a message with role alert that is exactly this.\n{\"item\": \"Fern {n}\"} the list item (li) that has a heading that is exactly this, so one plant with all that belongs to it.\n{\"list\": true} a list (ul).\n{\"form\": \"New plant\"} the smallest part of the page that has the heading \"New plant\" and at least one field in it.\n{\"text\": \"Ana, today\"} the smallest part of the page in which this text can be read on one line. More may stand before or after it, but it never fits in the middle of a word or number: \"Ana, today\" is not in \"Diana, today\", and \"3 days ago\" is not in \"13 days ago\". What is typed in fields is not text.\n{\"page\": true} the whole page.\nEach can have \"in\" with another thing, to look only inside of it: {\"button\": \"Water\", \"in\": {\"item\": \"Fern {n}\"}}. Capital and small letters matter, as they are really shown. Several spaces count as one. Parts of a button, heading, label or message that are marked as decoration (aria-hidden) don't count for its name.\n\nWAITING\n\"press\", \"type\", \"see\", \"look\", \"place\" and \"page\" try again and again for up to 5 seconds until it is right, and fail after that.\n\nTHE STEPS\n\n{\"do\": \"open\", \"who\": \"Ana\", \"path\": \"/\"}\nOpens the page and waits until it has loaded. \"path\" can be left out and is \"/\" then. Opening again closes the page and opens a new one in the same browser, which remembers what it stored. Fails when there is no page within 5 seconds or the status is 400 or more. It has to come before the other steps at the page, except \"device\" and \"pretend\".\n\n{\"do\": \"device\", \"who\": \"Ana\", \"width\": 360, \"height\": 740, \"phone\": true, \"timezone\": \"Asia/Tokyo\", \"days\": 3, \"time\": \"00:05\"}\nSays what who uses. Everything can be left out. \"width\" and \"height\" are those of the window in pixels, otherwise 1280 and 800. \"phone\": true makes it a telephone with a touch screen. \"timezone\" is that of the device. \"phone\" and \"timezone\" have to come before anything else that this who does. \"days\" and \"time\" set the clock of the device, not that of the server: \"days\" is how many calendar days after the real today (0 when left out), \"time\" the time of day there (the real one when left out). The clock then stands still, while the page goes on working. So: water a plant now, set {\"days\": 1, \"time\": \"00:05\"}, open the page, and it has to say \"yesterday\". Width, height and clock can also be changed while the page is open.\n\n{\"do\": \"press\", \"who\": \"Ana\", \"what\": {\"button\": \"Water\", \"in\": {\"item\": \"Fern {n}\"}}}\nClicks on a thing with the mouse. Fails when there is no such thing, when several fit, or when it is covered or switched off. It does not wait for what comes of it, so look at that with \"see\".\n\n{\"do\": \"type\", \"who\": \"Ana\", \"what\": {\"field\": \"Plant\"}, \"text\": \"Fern {n}\", \"add\": true}\nClicks into the field, removes what is in it and types the text key by key. An empty text only empties the field. With \"add\": true what is in it stays, and the text is typed at its end.\n\n{\"do\": \"key\", \"who\": \"Ana\", \"key\": \"Enter\"}\nPresses a key wherever the focus is. One of Enter, Tab, Shift+Tab, Escape, Space, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.\n\n{\"do\": \"see\", \"who\": \"Ana\", \"what\": {\"text\": \"Ana, today\", \"in\": {\"item\": \"Fern {n}\"}}}\nThe thing is there, at least once. It can also have:\n\"times\": 1 it is there exactly so many times.\n\"value\": \"Ana\" for a field: exactly this is typed in it; \"\" means it is empty. Exactly one field has to fit.\n\"focused\": true or false: it has the focus, or not. Exactly one thing has to fit.\n\"not\": true it is not there, or goes away within the 5 seconds. What is named with \"in\" has to be there all the same. \"not\" can't be together with times, value and focused.\n\"stays\": 6 after it is right, it has to stay right for so many seconds, at most 60. Use this for what must not change or be lost.\nTo see that something did not change, first see what comes of the action, such as the message, and then look at the thing.\n\n{\"do\": \"look\", \"who\": \"Ana\", \"what\": {\"button\": \"Add\"}, \"is\": {\"height\": {\"min\": 44}, \"background\": {\"shade\": \"green\"}}}\nHow one thing looks. Exactly one has to fit. \"is\" has one or more of:\n\"width\", \"height\", \"left\", \"top\", \"right\", \"bottom\": in CSS pixels, from the left and top edge of the page.\n\"fontSize\" in pixels, \"weight\" such as 400 or 700.\n\"contrast\": between the text and what is behind it, from 1 to 21, as WCAG counts it.\nEach of these is a number, which has to be right to half a unit, or {\"min\": 44}, {\"max\": 360} or both, which are exact.\n\"color\" of the text and \"background\", the colour that is really behind it, also when it comes from something around it; of a gradient it is the first colour. Each is \"#2e7d32\", which is exact, or {\"shade\": \"green\"}, which means that the green part of the colour is larger than the red and the blue part. \"red\" and \"blue\" work in the same way. White, grey and black are no shade.\n\"font\": the name of the first font in the list of the page that this computer has.\n\n{\"do\": \"place\", \"who\": \"Ana\", \"what\": {\"alert\": \"Who are you?\"}, \"is\": \"just below\", \"of\": {\"field\": \"Your name\"}}\nWhere one thing is, seen from another. Exactly one has to fit each. \"is\" is one of:\n\"above\", \"below\", \"left\", \"right\": all of it is on that side of the other, to 1 pixel.\n\"just below\": below it, at least partly under it, and with no other text, field or button between them.\n\"inside\": it is a part of the other and doesn't stick out.\n\"before\", \"after\": it comes earlier or later in the page as it is read. Use this for the order of plants, because on a wide screen they can stand side by side: {\"do\": \"place\", \"what\": {\"item\": \"A {n}\"}, \"is\": \"before\", \"of\": {\"item\": \"B {n}\"}}\n\n{\"do\": \"page\", \"who\": \"Ana\", \"title\": \"Plants\", \"path\": \"/\", \"sideways\": false, \"cut\": false, \"elsewhere\": false, \"popups\": false, \"reloaded\": false, \"cookies\": 0, \"stored\": {\"plants.name\": \"Ana\"}}\nLooks at the page as a whole. At least one of these, and all that are given have to be right:\n\"title\" is exactly this. \"path\" is the path that the browser is at now.\n\"sideways\": whether something is wider than the window or sticks out of it, so that one would have to scroll sideways.\n\"cut\": whether some text is cut off at the side by what it is in.\n\"elsewhere\": whether this browser has asked for anything at another address than that of the app.\n\"popups\": whether a script has opened a message box, such as with alert(1).\n\"reloaded\": whether the page was loaded again by itself since the last \"open\".\n\"cookies\": how many cookies the browser has.\n\"stored\": what localStorage has under these keys, exactly; null means that there is nothing under that key.\n\n{\"do\": \"pretend\", \"who\": \"Ana\", \"method\": \"GET\", \"path\": \"/api/plants\", \"status\": 200, \"body\": {\"plants\": []}}\nFrom now on the browser of this who gets this answer instead of that of the app, which is not asked. Nobody else notices. Use it for what can't be had from the shared app: no plants at all, an old wateredAt, or an answer 500, for example {\"do\": \"pretend\", \"path\": \"/api/*\", \"status\": 500, \"body\": {\"error\": \"That did not work. Please try again.\"}}. \"method\" can be left out and means every method then. A \"*\" at the end of \"path\" fits everything that begins like it. Instead of \"status\" and \"body\" it can have \"unreachable\": true, and the server can't be reached. The newest one that fits counts. {\"do\": \"pretend\", \"who\": \"Ana\", \"off\": true} ends all of them for this who.\n\n{\"do\": \"send\", \"method\": \"POST\", \"path\": \"/api/plants\", \"body\": {\"name\": \"Fern {n}\", \"place\": \"Kitchen\"}, \"status\": 201, \"type\": \"application/json\", \"answer\": {\"id\": \"{text}\", \"name\": \"Fern {n}\", \"place\": \"Kitchen\", \"wateredBy\": null, \"wateredAt\": null}, \"keep\": {\"id\": \"id\", \"plant\": \"\"}}\nAsks the server as another program does, once, without a browser, and waits up to 5 seconds for the answer. It has no \"who\". Only \"path\" is needed.\n\"method\" is GET when left out. \"body\" is sent as JSON. \"raw\" instead of \"body\" is sent as the letters it has, for what is not JSON: \"raw\": \"{oops\". Both are sent with Content-Type application/json; without either nothing is sent.\nWhat is expected, each only when it is given:\n\"status\" is exactly this. \"type\" is the Content-Type without what comes after a semicolon.\n\"headers\": {\"set-cookie\": null, \"location\": null} each header is exactly this; null means that it is not there.\n\"answer\": the JSON that came back is exactly this, with nothing more and nothing less. The order inside of objects makes no difference.\n\"has\": the JSON that came back has this in it. Objects may have more in them. Of a list, what is named has to be there in this order, with anything before, between and after it: \"has\": {\"plants\": [{\"name\": \"A {n}\"}, {\"name\": \"B {n}\"}]} says that A comes before B.\n\"lacks\": the same, but it must not be so. \"lacks\": {\"plants\": [{\"name\": \"Fern {n}\"}, {\"name\": \"Fern {n}\"}]} says that there are not two of them.\nWhen \"has\" or \"lacks\" is a text, it is looked for anywhere in the letters that came back.\nIn answer, has, lacks and headers a text can also be \"{any}\" for anything at all, \"{text}\" for any text that isn't empty, \"{time}\" for a time in UTC such as \"2025-03-01T09:30:00.000Z\", \"{now}\" for such a time at most a minute away from now. {\"oneOf\": [\"{a}\", \"{b}\"]} fits when one of them fits.\n\"keep\": {\"id\": \"id\"} keeps a part of the answer for later steps, as {id}: first the word, then where it is, such as \"id\" or \"plants.0.name\"; \"\" is the whole answer. The step fails when it isn't there. The words n, i, any, text, time and now are taken.\n\"wait\": true, only with GET: asks again for up to 5 seconds until everything fits. Without it the first answer counts.\nExample for later: {\"do\": \"send\", \"method\": \"POST\", \"path\": \"/api/plants/{id}/water\", \"body\": {\"by\": \"Ana\"}, \"status\": 200}\n\n{\"do\": \"together\", \"times\": 5, \"steps\": [{\"do\": \"send\", \"method\": \"POST\", \"path\": \"/api/plants\", \"body\": {\"name\": \"Fern {n}\", \"place\": \"Room {i}\"}}], \"answers\": [{\"status\": 201, \"times\": 1}, {\"status\": 409, \"times\": 4, \"answer\": {\"error\": \"There is a Fern {n} already.\"}}]}\nStarts all its steps at the very same moment and ends when all are done. It fails when one of them does. \"times\" can be left out; with it every step is there so many times, up to 100, with {i} from 1. One who can be in only one of the steps, so use \"who\": \"Person {i}\"; open their pages before. Steps that belong one after the other go into a \"times\" with \"times\": 1. \"answers\" can be left out. It looks at the answers to all \"send\" in it: exactly \"times\" of them have to fit \"status\", \"type\", \"headers\", \"answer\", \"has\" and \"lacks\", as far as they are given and with the same meaning as in \"send\". \"restart\" can't be in it.\nTo see that the last of several waterings was saved as a whole, keep every answer, with \"keep\": {\"a{i}\": \"\"}, and then: {\"do\": \"send\", \"path\": \"/api/plants\", \"has\": {\"plants\": [{\"oneOf\": [\"{a1}\", \"{a2}\", \"{a3}\"]}]}}\n\n{\"do\": \"times\", \"times\": 3, \"steps\": [{\"do\": \"send\", \"method\": \"POST\", \"path\": \"/api/plants\", \"body\": {\"name\": \"Plant {i} {n}\", \"place\": \"Hall\"}, \"status\": 201}]}\nDoes its steps so many times, up to 100, one round after the other, with {i} from 1. When groups are inside of each other, {i} is the number of the outermost one.\n\n{\"do\": \"restart\"}\nStops the app and starts it again, with all that it saved, and goes on when it can be used again. Pages stay open. Such a check is tried alone, after the others.\n\nTIME\nA check that takes more than 2 minutes has failed. \"stays\" and \"times\" count towards that.\n\nCHECKS WITH \"look\": true\nThe picture is taken at the end, of the whole page of the who that did something last. For a calm picture that doesn't have the plants of other checks, use \"pretend\" with a few plants before \"open\".\n\nWHAT CAN'T BE TRIED\nThe app is started by others, so there is no step for the port or file it uses when none is set, for a damaged file, or for a full disk. What a page does with an answer 500 can be tried with \"pretend\"."}
+=== FILE package.json
+{
+  "name": "plants-tester",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tries the Plants app from outside, with checks given as data",
+  "main": "tester.js",
+  "scripts": {
+    "start": "node tester.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright": "1.56.1"
+  }
+}
+=== FILE .gitignore
+node_modules/
+=== FILE tester.js
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { Failed, Unusable } = require('./errors');
+const { Run } = require('./run');
+const { validate } = require('./shapes');
+const { startStandIn } = require('./stand-in');
+
+const AT_ONCE = 6;
+const CHECK_LIMIT = 120_000;
+const TIDY_LIMIT = 10_000;
+
+const nothing = Boolean(process.env.GIVEN_NOTHING);
+const resultsFile = process.env.GIVEN_RESULTS;
+
+let launching;
+
+function browser() {
+  launching ??= chromium.launch({ timeout: 60_000 }).then(
+    (started) => {
+      started.on('disconnected', () => { launching = undefined; });
+      return started;
+    },
+    (error) => {
+      launching = undefined;
+      throw error;
+    },
+  );
+  return launching;
+}
+
+async function within(promise, limit, message) {
+  let timer;
+  const tooLate = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Failed(message)), limit);
+  });
+  try {
+    return await Promise.race([promise, tooLate]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function restarts(steps) {
+  return Array.isArray(steps)
+    && steps.some((step) => step?.do === 'restart' || restarts(step?.steps));
+}
+
+function explain(error, run) {
+  const step = error.step ?? run.current;
+  if (error instanceof Unusable) return { step, why: error.message, unusable: true };
+  if (error instanceof Failed) return { step, why: error.message };
+  return { step, why: String(error?.stack ?? error), broken: true };
+}
+
+async function tryCheck(check, number, base) {
+  const run = new Run({ base, browser, nothing });
+  const result = { id: check.id, ok: true };
+  try {
+    validate(check.steps);
+    await within(run.all(check.steps), CHECK_LIMIT, 'expected the check to end within 2 minutes, but it was still going on');
+  } catch (error) {
+    Object.assign(result, { ok: false }, explain(error, run));
+  }
+  run.over = true;
+
+  const tidyUp = async () => {
+    result.seen = (await run.seen()).slice(0, 2000);
+    if (check.look || !result.ok) {
+      const shot = `shot-${number}.png`;
+      const file = path.join(path.dirname(resultsFile), shot);
+      if (await run.picture(file, Boolean(check.look))) result.shot = shot;
+    }
+  };
+  // A page that no longer answers must not take the result with it.
+  await within(tidyUp(), TIDY_LIMIT, 'no picture').catch(() => {});
+  await within(run.close(), TIDY_LIMIT, 'not closed').catch(() => {});
+  return result;
+}
+
+async function main() {
+  const { places, opens, checks } = JSON.parse(fs.readFileSync(process.env.GIVEN_CHECKS, 'utf8'));
+  const results = checks.map(({ id }) => ({
+    id, ok: false, why: 'The tester ended before this was tried.', broken: true,
+  }));
+  const save = () => fs.writeFileSync(resultsFile, JSON.stringify({ results }, null, 2));
+  save();
+
+  const start = places.find((place) => place.name === opens || place.at === opens) ?? places[0];
+  if (nothing) await startStandIn(places);
+  await browser().catch((error) => console.error(`The browser did not start: ${error.message}`));
+  console.log(`Ready to try ${checks.length} checks.`);
+
+  const attempt = async (index) => {
+    const result = await tryCheck(checks[index], index + 1, start.at);
+    results[index] = result;
+    save();
+    console.log(`${result.ok ? 'ok    ' : 'failed'} ${result.id}`);
+  };
+
+  const alone = [];
+  const queue = [];
+  checks.forEach((check, index) => (restarts(check.steps) ? alone : queue).push(index));
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    while (queue.length) await attempt(queue.shift());
+  }));
+  for (const index of alone) await attempt(index);
+
+  const opened = await launching?.catch(() => undefined);
+  if (opened) await within(opened.close(), TIDY_LIMIT, 'not closed').catch(() => {});
+}
+
+main().then(
+  () => process.stdout.write('Done.\n', () => process.exit(0)),
+  (error) => process.stderr.write(`${error.stack}\n`, () => process.exit(1)),
+);
+=== FILE errors.js
+'use strict';
+
+/** The app did not do what was expected. */
+class Failed extends Error {}
+
+/** The step itself can't be understood. */
+class Unusable extends Error {}
+
+module.exports = { Failed, Unusable };
+=== FILE match.js
+'use strict';
+
+const isTime = (value) => typeof value === 'string'
+  && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(value)
+  && !Number.isNaN(Date.parse(value));
+
+const WILD = {
+  any: () => true,
+  text: (value) => typeof value === 'string' && value !== '',
+  time: isTime,
+  now: (value) => isTime(value) && Math.abs(Date.now() - Date.parse(value)) <= 60_000,
+};
+
+const isWild = (word) => Object.hasOwn(WILD, word);
+
+/**
+ * Replaces every {word} in all texts of a value. Words for which lookup
+ * returns undefined stay as they are.
+ */
+function fill(value, lookup) {
+  if (typeof value === 'string') {
+    const whole = value.match(/^\{([A-Za-z][A-Za-z0-9]*)\}$/);
+    if (whole) return lookup(whole[1]) ?? value;
+    return value.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (text, word) => {
+      const found = lookup(word);
+      if (found === undefined) return text;
+      return typeof found === 'string' ? found : JSON.stringify(found);
+    });
+  }
+  if (Array.isArray(value)) return value.map((entry) => fill(entry, lookup));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [String(fill(key, lookup)), fill(entry, lookup)]),
+    );
+  }
+  return value;
+}
+
+/** With loosely, objects may have more keys and lists more entries than wanted. */
+function matches(value, wanted, loosely = false) {
+  if (typeof wanted === 'string') {
+    const word = wanted.match(/^\{(\w+)\}$/)?.[1];
+    return word && isWild(word) ? WILD[word](value) : value === wanted;
+  }
+  if (wanted === null || typeof wanted !== 'object') return value === wanted;
+
+  if (Array.isArray(wanted)) {
+    if (!Array.isArray(value)) return false;
+    if (!loosely) {
+      return value.length === wanted.length
+        && wanted.every((entry, index) => matches(value[index], entry));
+    }
+    let next = 0;
+    return wanted.every((entry) => {
+      while (next < value.length) {
+        if (matches(value[next++], entry, true)) return true;
+      }
+      return false;
+    });
+  }
+
+  const keys = Object.keys(wanted);
+  if (keys.length === 1 && Array.isArray(wanted.oneOf)) {
+    return wanted.oneOf.some((entry) => matches(value, entry, loosely));
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  return (loosely || Object.keys(value).length === keys.length)
+    && keys.every((key) => Object.hasOwn(value, key) && matches(value[key], wanted[key], loosely));
+}
+
+module.exports = { fill, isWild, matches };
+=== FILE shapes.js
+'use strict';
+
+const { Unusable } = require('./errors');
+
+const THINGS = ['button', 'field', 'heading', 'alert', 'item', 'list', 'form', 'text', 'page'];
+const WITHOUT_NAME = ['list', 'page'];
+const KEYS = [
+  'Enter', 'Tab', 'Shift+Tab', 'Escape', 'Space', 'Backspace', 'Delete',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+];
+const RELATIONS = ['above', 'below', 'just below', 'left', 'right', 'inside', 'before', 'after'];
+const MEASURES = [
+  'width', 'height', 'left', 'top', 'right', 'bottom', 'fontSize', 'weight', 'contrast',
+];
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string';
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const isCount = (value) => Number.isInteger(value) && value >= 0;
+const hasOnly = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
+
+function isThing(value) {
+  if (!isObject(value) || !hasOnly(value, [...THINGS, 'in', 'level'])) return false;
+  const kinds = THINGS.filter((kind) => kind in value);
+  if (kinds.length !== 1) return false;
+  const [kind] = kinds;
+  const named = WITHOUT_NAME.includes(kind)
+    ? value[kind] === true
+    : isText(value[kind]) && value[kind].trim() !== '';
+  return named
+    && (!('level' in value) || (kind === 'heading' && isCount(value.level)))
+    && (!('in' in value) || isThing(value.in));
+}
+
+function isTimezone(value) {
+  if (!isText(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isLooks(value) {
+  return isObject(value) && Object.keys(value).length > 0
+    && Object.entries(value).every(([key, wanted]) => {
+      if (MEASURES.includes(key)) {
+        return isNumber(wanted) || (isObject(wanted) && Object.keys(wanted).length > 0
+          && hasOnly(wanted, ['min', 'max']) && Object.values(wanted).every(isNumber));
+      }
+      if (key === 'color' || key === 'background') {
+        return isObject(wanted)
+          ? hasOnly(wanted, ['shade']) && ['red', 'green', 'blue'].includes(wanted.shade)
+          : isText(wanted) && /^#[0-9a-f]{6}$/i.test(wanted);
+      }
+      return key === 'font' && isText(wanted);
+    });
+}
+
+const EXPECTED = {
+  status: 'count?', type: 'text?', headers: 'object?', answer: 'json?', has: 'json?', lacks: 'json?',
+};
+
+const KINDS = {
+  text: isText,
+  flag: (value) => typeof value === 'boolean',
+  yes: (value) => value === true,
+  count: isCount,
+  size: (value) => isCount(value) && value > 0,
+  rounds: (value) => isCount(value) && value > 0 && value <= 100,
+  seconds: (value) => isNumber(value) && value > 0 && value <= 60,
+  path: (value) => isText(value) && value.startsWith('/'),
+  method: (value) => isText(value) && /^[A-Z]+$/.test(value),
+  key: (value) => KEYS.includes(value),
+  relation: (value) => RELATIONS.includes(value),
+  timezone: isTimezone,
+  clock: (value) => isText(value) && /^([01]\d|2[0-3]):[0-5]\d$/.test(value),
+  thing: isThing,
+  looks: isLooks,
+  object: isObject,
+  texts: (value) => isObject(value) && Object.values(value).every(isText),
+  json: () => true,
+  steps: (value) => Array.isArray(value) && value.length > 0,
+  answers: (value) => Array.isArray(value) && value.every((entry) => isObject(entry)
+    && misshapen(entry, { times: 'count', ...EXPECTED }) === undefined),
+};
+
+const SHAPES = {
+  open: { who: 'text?', path: 'path?' },
+  device: {
+    who: 'text?', width: 'size?', height: 'size?', phone: 'flag?', timezone: 'timezone?', days: 'count?', time: 'clock?',
+  },
+  press: { who: 'text?', what: 'thing' },
+  type: { who: 'text?', what: 'thing', text: 'text', add: 'flag?' },
+  key: { who: 'text?', key: 'key' },
+  see: {
+    who: 'text?', what: 'thing', not: 'flag?', times: 'count?', value: 'text?', focused: 'flag?', stays: 'seconds?',
+  },
+  look: { who: 'text?', what: 'thing', is: 'looks' },
+  place: { who: 'text?', what: 'thing', is: 'relation', of: 'thing' },
+  page: {
+    who: 'text?',
+    title: 'text?',
+    path: 'text?',
+    sideways: 'flag?',
+    cut: 'flag?',
+    elsewhere: 'flag?',
+    popups: 'flag?',
+    reloaded: 'flag?',
+    cookies: 'count?',
+    stored: 'object?',
+  },
+  pretend: {
+    who: 'text?', method: 'method?', path: 'path?', status: 'size?', body: 'json?', unreachable: 'yes?', off: 'yes?',
+  },
+  send: {
+    method: 'method?', path: 'path', body: 'json?', raw: 'text?', keep: 'texts?', wait: 'flag?', ...EXPECTED,
+  },
+  together: { times: 'rounds?', steps: 'steps', answers: 'answers?' },
+  times: { times: 'rounds', steps: 'steps' },
+  restart: {},
+};
+
+/** Says what is wrong with an object, or nothing. */
+function misshapen(value, shape) {
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(shape, key)) return `"${key}" is not known here`;
+  }
+  for (const [key, described] of Object.entries(shape)) {
+    const kind = described.replace('?', '');
+    if (!(key in value)) {
+      if (kind === described) return `"${key}" is missing`;
+    } else if (!KINDS[kind](value[key])) {
+      return `"${key}" can't be ${JSON.stringify(value[key])}`;
+    }
+  }
+  return undefined;
+}
+
+/** What the shape of the single parts can't say. */
+function contradiction(step) {
+  switch (step.do) {
+    case 'see':
+      return step.not && ['times', 'value', 'focused'].some((key) => key in step)
+        ? '"not" can\'t be together with times, value or focused' : undefined;
+    case 'page':
+      return Object.keys(step).every((key) => key === 'do' || key === 'who')
+        ? 'it doesn\'t say what to look at' : undefined;
+    case 'pretend': {
+      if (step.off) return undefined;
+      if (!step.path) return '"path" is missing';
+      const answers = 'status' in step && 'body' in step;
+      return answers === Boolean(step.unreachable)
+        ? 'it needs either "status" and "body", or "unreachable"' : undefined;
+    }
+    case 'send':
+      if ('body' in step && 'raw' in step) return 'it can\'t have both "body" and "raw"';
+      return step.wait && (step.method ?? 'GET') !== 'GET' ? '"wait" is only for GET' : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function validateStep(step) {
+  let wrong;
+  if (!isObject(step)) {
+    wrong = 'a step has to be an object';
+  } else if (!isText(step.do) || !Object.hasOwn(SHAPES, step.do)) {
+    wrong = `there is no step ${JSON.stringify(step.do)}`;
+  } else {
+    const { do: name, ...rest } = step;
+    wrong = misshapen(rest, SHAPES[name]) ?? contradiction(step);
+  }
+  if (wrong) throw Object.assign(new Unusable(wrong), { step });
+}
+
+const contains = (steps, name) => steps.some(
+  (step) => step?.do === name || (Array.isArray(step?.steps) && contains(step.steps, name)),
+);
+
+function validate(steps) {
+  if (!KINDS.steps(steps)) throw new Unusable('the check has no steps');
+  for (const step of steps) {
+    validateStep(step);
+    if (step.steps) validate(step.steps);
+    if (step.do === 'together' && contains(step.steps, 'restart')) {
+      throw Object.assign(new Unusable('"restart" can\'t be in "together"'), { step });
+    }
+  }
+}
+
+module.exports = { THINGS, validate, validateStep };
+=== FILE send.js
+'use strict';
+
+const http = require('node:http');
+const { Failed } = require('./errors');
+const { matches } = require('./match');
+
+const LIMIT = 5000;
+
+function decode(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every request has a connection of its own, so none waits for another or for one from before a restart. */
+function send(base, { method = 'GET', path, body, raw }) {
+  const content = raw ?? (body === undefined ? undefined : JSON.stringify(body));
+  const headers = content === undefined ? {} : {
+    'Content-Type': 'application/json',
+    'Content-Length': Buffer.byteLength(content),
+  };
+  return new Promise((resolve, reject) => {
+    const fail = (error) => reject(new Failed(error.name === 'AbortError'
+      ? `expected an answer to ${method} ${path} within 5 seconds, but there was none`
+      : `expected an answer to ${method} ${path}, but got ${error.code ?? error.message}`));
+    const request = http.request(
+      new URL(path, base),
+      { method, headers, agent: false, signal: AbortSignal.timeout(LIMIT) },
+      (response) => {
+        const parts = [];
+        response.on('data', (part) => parts.push(part));
+        response.on('error', fail);
+        response.on('end', () => {
+          const text = decode(Buffer.concat(parts));
+          resolve({
+            status: response.statusCode, headers: response.headers, text, json: parse(text),
+          });
+        });
+      },
+    );
+    request.on('error', fail);
+    request.end(content);
+  });
+}
+
+const show = (value) => JSON.stringify(value);
+
+function describe({ status, headers, text }) {
+  return `${status} ${headers['content-type'] ?? 'without Content-Type'}\n${text ?? '(not UTF-8)'}`;
+}
+
+/** Says what of an answer is not as wanted, or nothing. */
+function misfit(answer, wanted) {
+  const got = `but got ${describe(answer).slice(0, 1000)}`;
+  if ('status' in wanted && answer.status !== wanted.status) {
+    return `expected status ${wanted.status}, ${got}`;
+  }
+  if ('type' in wanted) {
+    const type = (answer.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (type !== wanted.type.toLowerCase()) return `expected Content-Type ${wanted.type}, ${got}`;
+  }
+  for (const [name, value] of Object.entries(wanted.headers ?? {})) {
+    const header = answer.headers[name.toLowerCase()];
+    const actual = Array.isArray(header) ? header.join(', ') : header;
+    if (value === null ? actual !== undefined : actual === undefined || !matches(actual, value)) {
+      return `expected the header ${name} to be ${value === null ? 'missing' : show(value)}, but it was ${show(actual) ?? 'missing'}`;
+    }
+  }
+  if (['answer', 'has', 'lacks'].some((key) => key in wanted) && answer.text === undefined) {
+    return `expected text in UTF-8, ${got}`;
+  }
+  if ('answer' in wanted && (answer.json === undefined || !matches(answer.json, wanted.answer))) {
+    return `expected exactly ${show(wanted.answer)}, ${got}`;
+  }
+  for (const key of ['has', 'lacks']) {
+    if (!(key in wanted)) continue;
+    const inText = typeof wanted[key] === 'string';
+    if (!inText && answer.json === undefined) return `expected JSON, ${got}`;
+    const found = inText
+      ? answer.text.includes(wanted[key])
+      : matches(answer.json, wanted[key], true);
+    if (found !== (key === 'has')) {
+      return `expected ${key === 'has' ? '' : 'not '}to find ${show(wanted[key])}, ${got}`;
+    }
+  }
+  return undefined;
+}
+
+module.exports = { describe, misfit, send };
+=== FILE examine.js
+'use strict';
+
+/**
+ * Looks at the page the way a person does. It is handed to the browser and
+ * runs there, so it can't use anything from outside of itself.
+ *
+ * things:   what to find
+ * relation: how the first thing should stand to the second
+ * styles:   whether to say how the things look
+ * width:    that of the window, to look at the page as a whole
+ */
+module.exports = function examine({ things = [], relation, styles = false, width }) {
+  const HEADINGS = 'h1,h2,h3,h4,h5,h6,[role=heading]';
+  const PUSHED = 'input[type=submit],input[type=button]';
+  const BUTTONS = `button,[role=button],${PUSHED}`;
+  const FIELDS = 'input:not([type=hidden],[type=submit],[type=button],[type=reset]),textarea,select,[role=textbox]';
+
+  const boxOf = (el) => el.getBoundingClientRect();
+
+  const hides = (el) => {
+    const style = getComputedStyle(el);
+    if (style.display === 'contents') return false;
+    if (!el.checkVisibility({ opacityProperty: true })) return true;
+    const box = boxOf(el);
+    return (style.overflow !== 'visible' && (box.width <= 1 || box.height <= 1))
+      || (box.width > 0 && box.right + scrollX <= 0)
+      || (box.height > 0 && box.bottom + scrollY <= 0);
+  };
+
+  const seen = (el) => {
+    const box = boxOf(el);
+    if (!box.width || !box.height || getComputedStyle(el).visibility !== 'visible') return false;
+    for (let at = el; at; at = at.parentElement) {
+      if (hides(at)) return false;
+    }
+    return true;
+  };
+
+  const shown = (text, style) => {
+    const spaced = style.whiteSpace.startsWith('pre') ? text : text.replace(/\s+/g, ' ');
+    switch (style.textTransform) {
+      case 'uppercase': return spaced.toUpperCase();
+      case 'lowercase': return spaced.toLowerCase();
+      case 'capitalize': return spaced.replace(/(^|\s)(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase());
+      default: return spaced;
+    }
+  };
+
+  // Unlike innerText this leaves out what is clipped or transparent, and keeps apart what stands apart.
+  const read = (el, asName = false) => {
+    if (hides(el) || (asName && el.getAttribute('aria-hidden') === 'true')) return '';
+    if (el.matches(PUSHED)) return ` ${el.value} `;
+    if (el.matches(`${FIELDS},svg`)) return '';
+    const style = getComputedStyle(el);
+    let text = '';
+    for (const node of el.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (style.visibility === 'visible') text += shown(node.data, style);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        text += node.tagName === 'BR' ? '\n' : read(node, asName);
+      }
+    }
+    if (style.display === 'contents') return text;
+    if (style.display === 'inline') {
+      const gap = [style.marginLeft, style.marginRight, style.paddingLeft, style.paddingRight]
+        .some((size) => parseFloat(size) > 0);
+      return gap ? ` ${text} ` : text;
+    }
+    return style.display.startsWith('inline') ? ` ${text} ` : `\n${text}\n`;
+  };
+
+  const clean = (text) => text.split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+  const oneLine = (text) => clean(text).replace(/\n/g, ' ');
+  const nameOf = (el) => oneLine(read(el, true));
+
+  const isLetter = (char) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  const holds = (whole, part) => {
+    for (let at = whole.indexOf(part); at >= 0; at = whole.indexOf(part, at + 1)) {
+      const startsInWord = isLetter(whole[at - 1]) && isLetter(part[0]);
+      const endsInWord = isLetter(whole[at + part.length]) && isLetter(part.at(-1));
+      if (!startsInWord && !endsInWord) return true;
+    }
+    return false;
+  };
+
+  const smallestWith = (el, text) => {
+    if (!holds(clean(read(el)), text)) return [];
+    const inner = [...el.children].flatMap((child) => smallestWith(child, text));
+    return inner.length ? inner : [el];
+  };
+
+  const labelsOf = (el) => {
+    const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
+    const labels = [...(el.labels ?? []), ...ids.map((id) => document.getElementById(id))];
+    return labels.filter((label) => label && seen(label))
+      .flatMap((label) => [nameOf(label), ...clean(read(label, true)).split('\n')]);
+  };
+
+  const levelOf = (heading) => Number(heading.getAttribute('aria-level') ?? heading.tagName[1]);
+
+  const find = (thing) => {
+    const roots = thing.in ? find(thing.in) : [document.body];
+    const all = (selector) => [...new Set(roots.flatMap((root) => [...root.querySelectorAll(selector)]))].filter(seen);
+    const named = (selector, name) => all(selector).filter((el) => nameOf(el) === oneLine(name));
+
+    if (thing.page) return [document.body];
+    if (thing.list) return all('ul,[role=list]');
+    if (thing.button) return named(BUTTONS, thing.button);
+    if (thing.alert) return named('[role=alert]', thing.alert);
+    if (thing.field) return all(FIELDS).filter((el) => labelsOf(el).includes(oneLine(thing.field)));
+    if (thing.heading) {
+      return named(HEADINGS, thing.heading)
+        .filter((el) => thing.level === undefined || levelOf(el) === thing.level);
+    }
+    if (thing.item) {
+      const items = 'li,[role=listitem]';
+      return all(items).filter((item) => [...item.querySelectorAll(HEADINGS)].some(
+        (el) => el.closest(items) === item && seen(el) && nameOf(el) === oneLine(thing.item),
+      ));
+    }
+    if (thing.form) {
+      const forms = named(HEADINGS, thing.form).map((heading) => {
+        let around = heading;
+        while (around && ![...around.querySelectorAll(FIELDS)].some(seen)) around = around.parentElement;
+        return around;
+      });
+      return [...new Set(forms.filter(Boolean))];
+    }
+    const text = clean(thing.text);
+    return [...new Set(roots.flatMap((root) => smallestWith(root, text)))].filter(seen);
+  };
+
+  const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const pixel = (colour) => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = colour;
+    canvas.fillRect(0, 0, 1, 1);
+    return [...canvas.getImageData(0, 0, 1, 1).data];
+  };
+  const blend = (over, under) => under.map(
+    (part, index) => Math.round(part + (over[index] - part) * (over[3] / 255)),
+  );
+  const behind = (el) => {
+    const layers = [];
+    for (let at = el; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      const gradient = style.backgroundImage.match(/gradient\(.*?((?:rgba?|oklch|oklab|lch|lab|color)\([^)]*\))/);
+      layers.push(pixel(gradient ? gradient[1] : style.backgroundColor));
+    }
+    return layers.reduceRight((under, over) => blend(over, under), [255, 255, 255]);
+  };
+  const luminance = (colour) => {
+    const [red, green, blue] = colour.map((part) => {
+      const share = part / 255;
+      return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const contrast = (one, other) => {
+    const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+  };
+
+  const fontOf = (style) => {
+    const measure = (font) => {
+      canvas.font = `40px ${font}`;
+      return canvas.measureText('mmmwwwiiillWQ@09').width;
+    };
+    const families = style.fontFamily.split(',').map((family) => family.trim().replace(/^["']|["']$/g, ''));
+    return families.find((family) => /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+)$/.test(family)
+      || ['monospace', 'serif'].some((other) => measure(`"${family}", ${other}`) !== measure(other))) ?? '';
+  };
+
+  const looksOf = (el) => {
+    const style = getComputedStyle(el);
+    const box = boxOf(el);
+    const background = behind(el);
+    const color = blend(pixel(style.color), background);
+    const hex = (colour) => `#${colour.map((part) => part.toString(16).padStart(2, '0')).join('')}`;
+    const rounded = (number) => Math.round(number * 100) / 100;
+    return {
+      left: rounded(box.left + scrollX),
+      top: rounded(box.top + scrollY),
+      right: rounded(box.right + scrollX),
+      bottom: rounded(box.bottom + scrollY),
+      width: rounded(box.width),
+      height: rounded(box.height),
+      fontSize: rounded(parseFloat(style.fontSize)),
+      weight: Number(style.fontWeight),
+      font: fontOf(style),
+      contrast: rounded(contrast(color, background)),
+      color: hex(color),
+      background: hex(background),
+    };
+  };
+
+  const hasOwnText = (el) => [...el.childNodes]
+    .some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim());
+  const readable = () => [...document.body.querySelectorAll('*')]
+    .filter((el) => (el.matches(`${BUTTONS},${FIELDS}`) || hasOwnText(el)) && seen(el));
+
+  const overlap = (one, other) => one.left < other.right && other.left < one.right;
+
+  const stands = (one, other) => {
+    const a = boxOf(one);
+    const b = boxOf(other);
+    const follows = Boolean(other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const related = one.contains(other) || other.contains(one);
+    switch (relation) {
+      case 'above': return a.bottom <= b.top + 1;
+      case 'below': return a.top >= b.bottom - 1;
+      case 'left': return a.right <= b.left + 1;
+      case 'right': return a.left >= b.right - 1;
+      case 'before': return !follows && !related;
+      case 'after': return follows && !related;
+      case 'inside':
+        return other !== one && other.contains(one)
+          && a.left >= b.left - 1 && a.right <= b.right + 1
+          && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+      default:
+        return a.top >= b.bottom - 1 && overlap(a, b) && !readable().some((el) => {
+          if ([one, other].some((end) => end.contains(el) || el.contains(end))) return false;
+          const box = boxOf(el);
+          return box.top >= b.bottom - 1 && box.bottom <= a.top + 1 && (overlap(box, a) || overlap(box, b));
+        });
+    }
+  };
+
+  const wholePage = () => {
+    const extent = (el) => {
+      if (el.matches(FIELDS)) return boxOf(el);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect();
+    };
+    const isCut = (el) => {
+      if (el.matches(FIELDS)) return false;
+      const text = extent(el);
+      for (let at = el; at; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        const box = boxOf(at);
+        if (style.overflowX !== 'visible' && style.display !== 'inline'
+          && (text.right > box.right + 1 || text.left < box.left - 1)) return true;
+      }
+      return false;
+    };
+    const parts = readable();
+    return {
+      title: document.title,
+      path: location.pathname,
+      sideways: document.documentElement.scrollWidth > width || parts.some((el) => {
+        const box = extent(el);
+        return box.left + scrollX < -1 || box.right + scrollX > width + 1;
+      }),
+      cut: parts.some(isCut),
+      stored: Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)])),
+      alerts: [...document.querySelectorAll('[role=alert]')].filter(seen).map(nameOf).filter(Boolean),
+      fields: [...document.querySelectorAll(FIELDS)].filter(seen)
+        .map((el) => `${labelsOf(el)[0] ?? 'without label'}: ${JSON.stringify(el.value ?? el.textContent)}`),
+      text: clean(read(document.body)),
+    };
+  };
+
+  const elements = things.map(find);
+  return {
+    elements,
+    found: things.map((thing, index) => ({
+      count: elements[index].length,
+      missing: Boolean(thing.in) && find(thing.in).length === 0,
+      around: clean((thing.in ? find(thing.in) : [document.body]).map((el) => read(el)).join('\n')),
+      value: elements[index][0]?.matches(FIELDS)
+        ? elements[index][0].value ?? elements[index][0].textContent : undefined,
+      focused: elements[index][0] !== undefined && elements[index][0] === document.activeElement,
+      looks: styles && elements[index].length === 1 ? looksOf(elements[index][0]) : undefined,
+    })),
+    stands: relation && elements.every((found) => found.length === 1)
+      ? stands(elements[0][0], elements[1][0]) : undefined,
+    page: width === undefined ? undefined : wholePage(),
+  };
+};
+=== FILE user.js
+'use strict';
+
+const { Failed, Unusable } = require('./errors');
+const examine = require('./examine');
+
+const LIMIT = 5000;
+
+const firstLine = (error) => error.message.split('\n')[0];
+
+/** One person with a browser of their own. */
+class User {
+  constructor(name, base, browser) {
+    this.name = name;
+    this.base = base;
+    this.browser = browser;
+    this.device = { width: 1280, height: 800, phone: false };
+    this.opened = false;
+    this.loads = 0;
+    this.elsewhere = [];
+    this.popups = [];
+  }
+
+  async start() {
+    if (this.context) return;
+    const { width, height, phone, timezone } = this.device;
+    const browser = await this.browser();
+    this.context = await browser.newContext({
+      viewport: { width, height },
+      isMobile: phone,
+      hasTouch: phone,
+      timezoneId: timezone,
+      locale: 'en-US',
+      serviceWorkers: 'block',
+    });
+    const { origin } = new URL(this.base);
+    this.context.on('request', (request) => {
+      const url = new URL(request.url());
+      if (/^https?:$/.test(url.protocol) && url.origin !== origin) this.elsewhere.push(url.href);
+    });
+    await this.newPage();
+  }
+
+  async newPage() {
+    this.page = await this.context.newPage();
+    this.loads = 0;
+    this.page.on('domcontentloaded', () => { this.loads += 1; });
+    this.page.on('dialog', (dialog) => {
+      this.popups.push(dialog.message());
+      dialog.dismiss().catch(() => {});
+    });
+  }
+
+  async open(path) {
+    await this.start();
+    if (this.opened) {
+      await this.page.close();
+      await this.newPage();
+    }
+    this.opened = true;
+    let response;
+    try {
+      response = await this.page.goto(new URL(path, this.base).href, { timeout: LIMIT });
+    } catch (error) {
+      throw new Failed(`expected the page ${path} to open, but: ${firstLine(error)}`);
+    }
+    if (response && response.status() >= 400) {
+      throw new Failed(`expected the page ${path} to open, but got status ${response.status()}`);
+    }
+  }
+
+  async use({ width, height, phone, timezone, days, time }) {
+    if (this.context && (phone !== undefined || timezone !== undefined)) {
+      throw new Unusable('"phone" and "timezone" have to come before anything else that this person does');
+    }
+    Object.assign(this.device, Object.fromEntries(
+      Object.entries({ width, height, phone, timezone }).filter(([, value]) => value !== undefined),
+    ));
+    if (this.context && (width || height)) {
+      await this.page.setViewportSize({ width: this.device.width, height: this.device.height });
+    }
+    if (days !== undefined || time !== undefined) await this.setClock(days ?? 0, time);
+  }
+
+  async setClock(days, time) {
+    await this.start();
+    // The browser knows the time zone of the device, this program doesn't.
+    const moment = await this.page.evaluate(([now, later, clock]) => {
+      const today = new Date(now);
+      const [hours, minutes] = clock
+        ? clock.split(':').map(Number)
+        : [today.getHours(), today.getMinutes()];
+      return new Date(today.getFullYear(), today.getMonth(), today.getDate() + later, hours, minutes).getTime();
+    }, [Date.now(), days, time]);
+    await this.context.clock.setFixedTime(new Date(moment));
+  }
+
+  async pretend({ off, method, path, unreachable, status, body }) {
+    await this.start();
+    if (off) {
+      await this.context.unrouteAll({ behavior: 'ignoreErrors' });
+      return;
+    }
+    const fits = path.endsWith('*')
+      ? (url) => url.pathname.startsWith(path.slice(0, -1))
+      : (url) => url.pathname === path;
+    const { origin } = new URL(this.base);
+    await this.context.route((url) => url.origin === origin && fits(url), (route) => {
+      let answered;
+      if (method && route.request().method() !== method) answered = route.fallback();
+      else if (unreachable) answered = route.abort('connectionrefused');
+      else answered = route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      // The page can be gone before it gets its answer.
+      return answered.catch(() => {});
+    });
+  }
+
+  async inPage(work) {
+    if (!this.opened) throw new Unusable(`${this.name} has not opened the page`);
+    try {
+      return await work(this.page);
+    } catch (error) {
+      if (/context was destroyed|because of a navigation/i.test(error.message)) {
+        throw new Failed('the page was just being loaded again');
+      }
+      throw error;
+    }
+  }
+
+  examine(request) {
+    return this.inPage((page) => page.evaluate(examine, request));
+  }
+
+  /** What was found of a thing, and its element when there is exactly one. */
+  reach(thing) {
+    return this.inPage(async (page) => {
+      const result = await page.evaluateHandle(examine, { things: [thing] });
+      const found = await result.evaluate(({ found: [first] }) => first);
+      const element = found.count === 1
+        ? (await result.evaluateHandle(({ elements }) => elements[0][0])).asElement()
+        : undefined;
+      return { found, element };
+    });
+  }
+
+  async wholePage() {
+    const { page } = await this.examine({ width: this.device.width });
+    return {
+      ...page,
+      elsewhere: this.elsewhere,
+      popups: this.popups,
+      reloaded: this.loads > 1,
+      cookies: (await this.context.cookies()).length,
+    };
+  }
+
+  async describe() {
+    const { title, path, alerts, fields, text } = await this.wholePage();
+    return [
+      `${this.name} at ${path}, title ${JSON.stringify(title)}`,
+      ...alerts.map((alert) => `Message: ${alert}`),
+      ...fields.map((field) => `Field ${field}`),
+      text,
+    ].join('\n');
+  }
+}
+
+module.exports = { LIMIT, User, firstLine };
+=== FILE run.js
+'use strict';
+
+const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { setTimeout: sleep } = require('node:timers/promises');
+const { Failed, Unusable } = require('./errors');
+const { fill, isWild } = require('./match');
+const { describe, misfit, send } = require('./send');
+const { THINGS, validateStep } = require('./shapes');
+const { LIMIT, User, firstLine } = require('./user');
+
+const PAUSE = 100;
+const RESTART_LIMIT = 60_000;
+const NOBODY = 'somebody';
+
+const show = (value) => JSON.stringify(value);
+
+function say(thing) {
+  const kind = THINGS.find((name) => name in thing);
+  const name = thing[kind] === true ? '' : ` ${show(thing[kind])}`;
+  const level = thing.level === undefined ? '' : ` of level ${thing.level}`;
+  return `the ${kind}${name}${level}${thing.in ? ` in ${say(thing.in)}` : ''}`;
+}
+
+/** Calls look until it finds nothing wrong, and fails with what was wrong last. */
+async function until(look) {
+  const end = Date.now() + LIMIT;
+  for (;;) {
+    const last = Date.now() >= end;
+    let wrong;
+    try {
+      wrong = await look(end);
+    } catch (error) {
+      if (!(error instanceof Failed)) throw error;
+      wrong = error.message;
+    }
+    if (!wrong) return;
+    if (last) throw new Failed(wrong);
+    await sleep(Math.min(PAUSE, Math.max(0, end - Date.now())));
+  }
+}
+
+function notOne(thing, { count, missing, around }) {
+  if (count === 1) return undefined;
+  if (missing) return `expected ${say(thing)}, but there was no ${say(thing.in).slice(4)}`;
+  const instead = count ? `${count} of them` : `only: ${show(around.slice(0, 500))}`;
+  return `expected ${count ? 'exactly one of ' : ''}${say(thing)}, but there was ${instead}`;
+}
+
+function wrongLook(name, actual, wanted) {
+  let right;
+  if (typeof wanted === 'number') {
+    right = Math.abs(actual - wanted) <= 0.5;
+  } else if (typeof wanted === 'string') {
+    right = actual.toLowerCase() === wanted.toLowerCase();
+  } else if (wanted.shade) {
+    const parts = { red: 1, green: 3, blue: 5 };
+    const part = (colour) => parseInt(actual.slice(parts[colour], parts[colour] + 2), 16);
+    right = Object.keys(parts).every((other) => other === wanted.shade || part(wanted.shade) > part(other));
+  } else {
+    right = actual >= (wanted.min ?? -Infinity) && actual <= (wanted.max ?? Infinity);
+  }
+  return right ? undefined : `expected ${name} to be ${show(wanted)}, but it was ${show(actual)}`;
+}
+
+function restartApp() {
+  return new Promise((resolve, reject) => {
+    // The app can go on holding what it gets here, so it gets no pipes and only the exit counts.
+    const child = spawn('sh', [process.env.GIVEN_RESTART], { stdio: 'ignore', windowsHide: true });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Failed('expected the app to be back within a minute after a restart, but it was not'));
+    }, RESTART_LIMIT);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Failed(`expected the app to start again, but the restart ended with ${code}`));
+    });
+  });
+}
+
+const people = (step) => [
+  ...(step.steps ?? []).flatMap(people),
+  ...(['send', 'together', 'times', 'restart'].includes(step.do) ? [] : [step.who ?? NOBODY]),
+];
+
+const numbered = (steps, number) => fill(steps, (word) => (word === 'i' ? String(number) : undefined));
+
+const ACTIONS = {
+  open: (run, step) => run.user(step).open(step.path ?? '/'),
+
+  device: (run, step) => run.user(step).use(step),
+
+  pretend: (run, step) => run.user(step).pretend(step),
+
+  press: (run, step) => run.click(run.user(step), step.what),
+
+  async type(run, step) {
+    const user = run.user(step);
+    const field = await run.click(user, step.what);
+    if (!await field.evaluate((element) => element === document.activeElement)) {
+      throw new Failed(`expected ${say(step.what)} to have the focus after a click, but it had not`);
+    }
+    const { keyboard } = user.page;
+    if (step.add) {
+      await keyboard.press('End');
+    } else {
+      await keyboard.press('ControlOrMeta+A');
+      await keyboard.press('Backspace');
+    }
+    await keyboard.type(step.text);
+  },
+
+  key: (run, step) => run.user(step).inPage((page) => page.keyboard.press(step.key)),
+
+  async see(run, step) {
+    const user = run.user(step);
+    const { what } = step;
+    const look = async () => {
+      const { found: [found] } = await user.examine({ things: [what] });
+      if (step.not) {
+        if (found.missing) return `expected ${say(what.in)}, but it was not there`;
+        return found.count ? `expected not to see ${say(what)}, but it was there: ${show(found.around.slice(0, 500))}` : undefined;
+      }
+      if (step.times !== undefined && found.count !== step.times) {
+        return `expected ${say(what)} ${step.times} times, but it was there ${found.count} times: ${show(found.around.slice(0, 500))}`;
+      }
+      if (step.value !== undefined || step.focused !== undefined) {
+        const wrong = notOne(what, found);
+        if (wrong) return wrong;
+        if (step.value !== undefined && found.value !== step.value) {
+          return `expected ${show(step.value)} in ${say(what)}, but there was ${show(found.value) ?? 'nothing to type in'}`;
+        }
+        if (step.focused !== undefined && found.focused !== step.focused) {
+          return `expected ${say(what)} ${step.focused ? '' : 'not '}to have the focus, but it had ${step.focused ? 'not' : 'it'}`;
+        }
+      }
+      return found.count || step.times === 0 ? undefined : notOne(what, found);
+    };
+
+    await until(look);
+    const end = Date.now() + (step.stays ?? 0) * 1000;
+    while (Date.now() < end) {
+      await sleep(PAUSE);
+      const wrong = await look();
+      if (wrong) throw new Failed(`it was right at first and did not stay so: ${wrong}`);
+    }
+  },
+
+  look(run, step) {
+    const user = run.user(step);
+    return until(async () => {
+      const { found: [found] } = await user.examine({ things: [step.what], styles: true });
+      const wrong = notOne(step.what, found);
+      if (wrong) return wrong;
+      const wrongs = Object.entries(step.is)
+        .map(([name, wanted]) => wrongLook(name, found.looks[name], wanted))
+        .filter(Boolean);
+      return wrongs.length ? `${say(step.what)}: ${wrongs.join('; ')}` : undefined;
+    });
+  },
+
+  place(run, step) {
+    const user = run.user(step);
+    const things = [step.what, step.of];
+    return until(async () => {
+      const { found, stands } = await user.examine({ things, relation: step.is, styles: true });
+      const wrong = notOne(step.what, found[0]) ?? notOne(step.of, found[1]);
+      if (wrong || stands) return wrong;
+      const [one, other] = found.map(({ looks: { left, top, right, bottom } }) => show({ left, top, right, bottom }));
+      return `expected ${say(step.what)} to be "${step.is}" seen from ${say(step.of)}, but it is at ${one} and the other at ${other}`;
+    });
+  },
+
+  page(run, step) {
+    const user = run.user(step);
+    return until(async () => {
+      const page = await user.wholePage();
+      const wrongs = [];
+      for (const key of ['title', 'path', 'sideways', 'cut', 'reloaded', 'cookies']) {
+        if (key in step && page[key] !== step[key]) {
+          wrongs.push(`expected ${key} to be ${show(step[key])}, but it was ${show(page[key])}`);
+        }
+      }
+      for (const key of ['elsewhere', 'popups']) {
+        if (key in step && (page[key].length > 0) !== step[key]) {
+          wrongs.push(`expected ${key} to be ${step[key]}, but there was ${show(page[key])}`);
+        }
+      }
+      for (const [key, wanted] of Object.entries(step.stored ?? {})) {
+        const actual = page.stored[key] ?? null;
+        if (actual !== wanted) wrongs.push(`expected ${show(wanted)} stored under ${show(key)}, but there was ${show(actual)}`);
+      }
+      return wrongs.join('; ');
+    });
+  },
+
+  async send(run, step, answers) {
+    let answer;
+    const ask = async () => {
+      answer = await send(run.base, step);
+      run.sight = describe(answer);
+      return misfit(answer, step);
+    };
+    if (step.wait) {
+      await until(ask);
+    } else {
+      const wrong = await ask();
+      if (wrong) throw new Failed(wrong);
+    }
+    answers.push(answer);
+    for (const [word, path] of Object.entries(step.keep ?? {})) run.keep(word, path, answer);
+  },
+
+  async together(run, step, answers) {
+    const branches = Array.from({ length: step.times ?? 1 }, (_, index) => numbered(step.steps, index + 1)).flat();
+    const busy = new Set();
+    for (const branch of branches) {
+      for (const who of new Set(people(branch))) {
+        if (busy.has(who)) throw new Unusable(`${who} can't do two things at the same moment`);
+        busy.add(who);
+      }
+    }
+
+    const own = [];
+    const outcomes = await Promise.allSettled(branches.map((branch) => run.all([branch], own)));
+    answers.push(...own);
+    if (own.length) run.sight = own.map(describe).join('\n\n');
+    const wrong = outcomes.find(({ status }) => status === 'rejected');
+    if (wrong) throw wrong.reason;
+
+    for (const { times, ...wanted } of step.answers ?? []) {
+      const count = own.filter((answer) => !misfit(answer, wanted)).length;
+      if (count !== times) {
+        const got = own.map(({ status, text }) => `${status} ${text}`).join(' | ');
+        throw new Failed(`expected ${times} answers with ${show(wanted)}, but there were ${count}: ${got.slice(0, 1500)}`);
+      }
+    }
+  },
+
+  async times(run, step, answers) {
+    for (let round = 1; round <= step.times; round += 1) {
+      await run.all(numbered(step.steps, round), answers);
+    }
+  },
+
+  async restart(run) {
+    // The stand-in has saved nothing, so there is nothing to start again.
+    if (!run.nothing) await restartApp();
+  },
+};
+
+/** One check while it is being tried. */
+class Run {
+  constructor({ base, browser, nothing }) {
+    this.base = base;
+    this.browser = browser;
+    this.nothing = nothing;
+    this.words = new Map([['n', `p${randomBytes(4).toString('hex').slice(1)}`]]);
+    this.users = new Map();
+    this.over = false;
+    this.sight = '';
+  }
+
+  async all(steps, answers = []) {
+    for (const step of steps) {
+      if (this.over) return;
+      this.current = step;
+      try {
+        const { steps: inner, ...own } = step;
+        const ready = fill(own, (word) => this.word(word));
+        if (inner) ready.steps = inner;
+        validateStep(ready);
+        await ACTIONS[ready.do](this, ready, answers);
+      } catch (error) {
+        // The innermost step is the one that went wrong; a step found unusable after filling is shown as written.
+        if (!error.blamed) Object.assign(error, { step, blamed: true });
+        throw error;
+      }
+    }
+  }
+
+  word(word) {
+    if (this.words.has(word)) return this.words.get(word);
+    if (isWild(word)) return undefined;
+    throw new Unusable(`nothing was kept as {${word}}`);
+  }
+
+  keep(word, path, { json }) {
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(word) || ['n', 'i'].includes(word) || isWild(word)) {
+      throw new Unusable(`nothing can be kept as ${show(word)}`);
+    }
+    let value = path === '' ? json : path.split('.').reduce((at, key) => at?.[key], json);
+    // The stand-in's answers are empty, and a check has to get past them to what it looks at.
+    if (value === undefined && this.nothing) value = word;
+    if (value === undefined) {
+      throw new Failed(`expected ${show(path)} in the answer, but got ${show(json) ?? 'no JSON'}`);
+    }
+    this.words.set(word, value);
+  }
+
+  user({ who = NOBODY }) {
+    if (!this.users.has(who)) this.users.set(who, new User(who, this.base, this.browser));
+    this.lastUser = this.users.get(who);
+    this.sight = this.lastUser;
+    return this.lastUser;
+  }
+
+  /** Clicks on the only thing that fits, and returns its element. */
+  async click(user, thing) {
+    let clicked;
+    await until(async (end) => {
+      const { found, element } = await user.reach(thing);
+      const wrong = notOne(thing, found);
+      if (wrong) return wrong;
+      try {
+        await element.click({ timeout: Math.max(1, end - Date.now()) });
+      } catch (error) {
+        if (error.name === 'TimeoutError' || /not attached|detached/i.test(error.message)) {
+          return `expected to press ${say(thing)}, but it could not be pressed: ${firstLine(error)}`;
+        }
+        throw error;
+      }
+      clicked = element;
+      return undefined;
+    });
+    return clicked;
+  }
+
+  async seen() {
+    if (typeof this.sight === 'string') return this.sight;
+    return this.sight.opened ? this.sight.describe() : '';
+  }
+
+  /** Returns whether there was something to see. */
+  async picture(file, whole) {
+    if (!this.lastUser?.opened) return false;
+    await this.lastUser.page.screenshot({ path: file, fullPage: whole });
+    return true;
+  }
+
+  async close() {
+    await Promise.all([...this.users.values()].map((user) => user.context?.close()));
+  }
+}
+
+module.exports = { Run };
+=== FILE stand-in.js
+'use strict';
+
+const http = require('node:http');
+
+/** Says yes to everything and does nothing. */
+function answer(request, response) {
+  request.resume();
+  const { pathname } = new URL(request.url, 'http://localhost');
+  const isApi = pathname.startsWith('/api/');
+  const isNew = request.method === 'POST' && pathname === '/api/plants';
+  response.writeHead(isNew ? 201 : 200, {
+    'Content-Type': isApi ? 'application/json; charset=utf-8' : 'text/html; charset=utf-8',
+  });
+  response.end(isApi ? '{}' : '<!doctype html><html lang="en"><title>OK</title><body><p>OK</p></body></html>');
+}
+
+function listen(port) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer(answer);
+    server.on('error', reject);
+    server.listen(port, resolve);
+  });
+}
+
+async function startStandIn(places) {
+  const ports = places
+    .filter(({ at }) => /^http:\/\//.test(at))
+    .map(({ at }) => Number(new URL(at).port || 80));
+  await Promise.all([...new Set(ports)].map(listen));
+}
+
+module.exports = { startStandIn };
+=== END

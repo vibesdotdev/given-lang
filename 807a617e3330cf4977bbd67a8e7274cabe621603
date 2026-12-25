@@ -1,0 +1,620 @@
+{
+  "checks": [
+    {
+      "id": "empty-at-first",
+      "says": "With no plants the page says \"No plants yet.\", and that goes away once a plant is added.",
+      "from": ["main.given:7", "main.given:10"],
+      "steps": [
+        {"first": true},
+        {"request": "GET /plants", "answer": {"status": 200, "json": {"plants": []}}},
+        {"open": "/", "who": "ana"},
+        {"see": {"text": "No plants yet."}, "who": "ana"},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "times": 1, "who": "ana"},
+        {"see": {"text": "No plants yet."}, "times": 0, "who": "ana"}
+      ]
+    },
+    {
+      "id": "page-layout",
+      "says": "The page has the title and main heading \"Plants\", and its parts stand in the order that was asked for.",
+      "from": ["main.given:1", "main.given:8", "main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"page": {"title": "Plants", "address": "/"}, "who": "ana"},
+        {"see": {"heading": "Plants", "level": 1}, "times": 1, "who": "ana"},
+        {"see": {"heading": "Fern {n}", "level": 2}, "times": 1, "who": "ana"},
+        {"see": {"heading": "A new plant", "level": 2}, "times": 1, "who": "ana"},
+        {"order": [{"heading": "Plants", "level": 1}, {"field": "Your name"}, {"item": "Fern {n}"}, {"heading": "A new plant"}, {"field": "Plant"}, {"field": "Place"}, {"button": "Add"}], "who": "ana"}
+      ]
+    },
+    {
+      "id": "never-watered",
+      "says": "A plant that nobody has watered shows its name, its place, \"Last watered: never\" and a button \"Water\".",
+      "from": ["main.given:7", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen {n}"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"see": {"text": "Kitchen {n}", "part": true}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"button": "Water"}, "times": 1, "inside": {"item": "Fern {n}"}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "water-a-plant",
+      "says": "When Ana writes her name and presses \"Water\", the Fern shows \"Last watered: Ana, today\" without a reload, also for somebody else.",
+      "from": ["main.given:7", "main.given:8", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"open": "/", "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"page": {"loaded_again": false}, "who": "ana"},
+        {"open": "/", "who": "ben"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"}]}}}
+      ]
+    },
+    {
+      "id": "name-remembered",
+      "says": "The name that Ana wrote is filled in when she opens the page again in the same browser, and not in somebody else's browser.",
+      "from": ["main.given:8"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"see": {"field": "Your name"}, "value": "", "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"open": "/", "who": "ana"},
+        {"see": {"field": "Your name"}, "value": "Ana", "who": "ana"},
+        {"open": "/", "who": "ben"},
+        {"see": {"field": "Your name"}, "value": "", "for": 1, "who": "ben"}
+      ]
+    },
+    {
+      "id": "water-without-name",
+      "says": "Pressing \"Water\" without a name shows \"Who are you?\" at that plant, where it stays, and the plant is not watered.",
+      "from": ["main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"open": "/", "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"message": "Who are you?"}, "inside": {"item": "Fern {n}"}, "for": 6, "who": "ana"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "water-with-spaces-as-name",
+      "says": "A name of only spaces counts as no name, and the message goes away once the plant is watered with a real one.",
+      "from": ["main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"type": "   ", "in": "Your name", "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"message": "Who are you?"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"message": "{any}"}, "times": 0, "inside": {"item": "Fern {n}"}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "already-watered-by-ana",
+      "says": "When Ben presses \"Water\" at a plant that Ana just watered, he is told \"Ana watered it today already.\" and sees her watering.",
+      "from": ["main.given:3", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"open": "/", "who": "ben"},
+        {"type": "Ben", "in": "Your name", "who": "ben"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"request": "POST /plants/{id}/water", "send": {"person": "Ana"}, "answer": {"status": 200}},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"see": {"message": "Ana watered it today already."}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"}]}}}
+      ]
+    },
+    {
+      "id": "water-twice-oneself",
+      "says": "The button \"Water\" can still be pressed after watering, and tells even the same person that it was done today already.",
+      "from": ["main.given:3", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"message": "Ana watered it today already."}, "inside": {"item": "Fern {n}"}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "two-pages-water-at-once",
+      "says": "When Ana and Ben press \"Water\" at the same moment, both pages then show the one watering that was saved.",
+      "from": ["main.given:3", "main.given:9", "main.given:11"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"open": "/", "who": "ben"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"type": "Ben", "in": "Your name", "who": "ben"},
+        {"see": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "who": "ben"},
+        {"together": [
+          {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+          {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ben"}
+        ]},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{any}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "{any}", "wateredOn": "{today}", "watered": "{any}, today"}]}, "keep": {"winner": "picked.0.wateredBy"}}},
+        {"see": {"text": "Last watered: {winner}, today"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: {winner}, today"}, "inside": {"item": "Fern {n}"}, "who": "ben"}
+      ]
+    },
+    {
+      "id": "many-water-at-once",
+      "says": "When eight people water the same plant at the same moment, exactly one is saved and the seven others are told who it was.",
+      "from": ["main.given:3", "main.given:11"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"together": [{"request": "POST /plants/{id}/water", "send": {"person": "Person {i}"}}], "times": 8, "answers": [
+          {"times": 1, "status": 200, "json": {"plant": {"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "{any}", "wateredOn": "{today}", "watered": "{any}, today"}}, "keep": {"winner": "plant.wateredBy"}},
+          {"times": 7, "status": 409, "json": {"error": {"code": "already_watered", "message": "{winner} watered it today already."}}}
+        ]},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "{winner}", "wateredOn": "{today}", "watered": "{winner}, today"}]}}}
+      ]
+    },
+    {
+      "id": "open-page-follows-others",
+      "says": "Ben's open page shows within 5 seconds what Ana added and watered, without a reload and without disturbing what he is typing.",
+      "from": ["main.given:3", "main.given:7"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ben"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"open": "/", "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"type": "Palm {n}", "in": "Plant", "who": "ana"},
+        {"type": "Hall", "in": "Place", "who": "ana"},
+        {"type": "Ben", "in": "Your name", "who": "ben"},
+        {"type": "Half a na", "in": "Plant", "who": "ben"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"item": "Palm {n}"}, "times": 1, "who": "ben"},
+        {"see": {"field": "Plant"}, "value": "Half a na", "focused": true, "for": 6, "who": "ben"},
+        {"see": {"field": "Your name"}, "value": "Ben", "who": "ben"},
+        {"page": {"loaded_again": false}, "who": "ben"}
+      ]
+    },
+    {
+      "id": "add-on-the-page",
+      "says": "Adding a plant without any person's name shows it after the earlier ones as never watered, without a reload, and empties both fields.",
+      "from": ["main.given:10", "main.given:7"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"type": "Palm {n}", "in": "Plant", "who": "ana"},
+        {"type": "Hall {n}", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"order": [{"item": "Fern {n}"}, {"item": "Palm {n}"}, {"heading": "A new plant"}], "who": "ana"},
+        {"see": {"text": "Hall {n}", "part": true}, "inside": {"item": "Palm {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Palm {n}"}, "who": "ana"},
+        {"see": {"field": "Plant"}, "value": "", "who": "ana"},
+        {"see": {"field": "Place"}, "value": "", "who": "ana"},
+        {"page": {"loaded_again": false, "address": "/"}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "add-with-enter",
+      "says": "The form is also sent with Enter.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"key": "Enter", "in": "Place", "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "times": 1, "who": "ana"},
+        {"page": {"loaded_again": false}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "name-taken-on-the-page",
+      "says": "Adding a second Fern says \"There is a Fern already.\", keeps what was typed, and leaves the one Fern at its old place.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Hall"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"open": "/", "who": "ana"},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"message": "There is a Fern {n} already."}, "inside": {"form": "Add"}, "who": "ana"},
+        {"see": {"field": "Plant"}, "value": "Fern {n}", "who": "ana"},
+        {"see": {"field": "Place"}, "value": "Kitchen", "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "times": 1, "who": "ana"},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Hall", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "name-taken-other-writing",
+      "says": "A name that differs only in capital letters or in spaces around it is taken, and the message has the name as it was first written.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Hall"}, "answer": {"status": 201}},
+        {"request": "POST /plants", "send": {"name": "fERN {N}", "place": "Kitchen"}, "answer": {"status": 409, "json": {"error": {"code": "name_taken", "message": "There is a Fern {n} already."}}}},
+        {"request": "POST /plants", "send": {"name": "  Fern {n}  ", "place": "Kitchen"}, "answer": {"status": 409, "json": {"error": {"code": "name_taken", "message": "There is a Fern {n} already."}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{any}", "name": "Fern {n}", "place": "Hall", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "same-name-at-once",
+      "says": "When many add a plant with the same name at the same moment, in capital letters or not, exactly one is saved and all others are refused.",
+      "from": ["main.given:10", "main.given:11"],
+      "steps": [
+        {"together": [
+          {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Room {i}"}},
+          {"request": "POST /plants", "send": {"name": "FERN {n}", "place": "Hall {i}"}}
+        ], "times": 4, "answers": [
+          {"times": 1, "status": 201, "keep": {"id": "plant.id", "saved": "plant.name", "place": "plant.place"}},
+          {"times": 7, "status": 409, "json": {"error": {"code": "name_taken", "message": "There is a {saved} already."}}}
+        ]},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "{saved}", "place": "{place}", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "add-without-name-on-the-page",
+      "says": "A plant without a name is refused in the form with \"What is the plant called?\" and is not added.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"type": "Hall {n}", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"message": "What is the plant called?"}, "inside": {"form": "Add"}, "who": "ana"},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"place": "{n}"}, "are": []}}}
+      ]
+    },
+    {
+      "id": "add-without-place-on-the-page",
+      "says": "A plant without a place is refused in the form with \"Where does it stand?\", and the message goes away once a plant is added.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"message": "Where does it stand?"}, "inside": {"form": "Add"}, "who": "ana"},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": []}}},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "times": 1, "who": "ana"},
+        {"see": {"message": "{any}"}, "times": 0, "inside": {"form": "Add"}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "server-adds-trimmed",
+      "says": "The server answers a new plant with 201 and the whole plant, with the spaces around its name and place removed.",
+      "from": ["main.given:7", "main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "  Fern {n} ", "place": " Kitchen  "}, "answer": {"status": 201, "json": {"plant": {"id": "{any}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}}, "keep": {"id": "plant.id"}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "server-refuses-missing-name-or-place",
+      "says": "The server refuses a plant whose name or place is missing, empty or only spaces, looks at the name first, and adds nothing.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"place": "Hall {n}"}, "answer": {"status": 400, "json": {"error": {"code": "name_missing", "message": "What is the plant called?"}}}},
+        {"request": "POST /plants", "send": {"name": "", "place": "Hall {n}"}, "answer": {"status": 400, "json": {"error": {"code": "name_missing", "message": "What is the plant called?"}}}},
+        {"request": "POST /plants", "send": {"name": "   ", "place": "Hall {n}"}, "answer": {"status": 400, "json": {"error": {"code": "name_missing", "message": "What is the plant called?"}}}},
+        {"request": "POST /plants", "send": {"name": "", "place": ""}, "answer": {"status": 400, "json": {"error": {"code": "name_missing", "message": "What is the plant called?"}}}},
+        {"request": "POST /plants", "send": {"name": "Fern {n}"}, "answer": {"status": 400, "json": {"error": {"code": "place_missing", "message": "Where does it stand?"}}}},
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": ""}, "answer": {"status": 400, "json": {"error": {"code": "place_missing", "message": "Where does it stand?"}}}},
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "   "}, "answer": {"status": 400, "json": {"error": {"code": "place_missing", "message": "Where does it stand?"}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": []}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"place": "{n}"}, "are": []}}}
+      ]
+    },
+    {
+      "id": "plant-length-limits",
+      "says": "A name and a place may have 60 characters, not counting spaces around them, and 61 are refused.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "  {n}{a*54}  ", "place": "  {p*60}  "}, "answer": {"status": 201, "json": {"plant": {"id": "{any}", "name": "{n}{a*54}", "place": "{p*60}", "wateredBy": null, "wateredOn": null, "watered": "never"}}}},
+        {"request": "POST /plants", "send": {"name": "{n}{b*55}", "place": "Hall"}, "answer": {"status": 400, "json": {"error": {"code": "too_long", "message": "Please use at most 60 characters."}}}},
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "{p*61}"}, "answer": {"status": 400, "json": {"error": {"code": "too_long", "message": "Please use at most 60 characters."}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{any}", "name": "{n}{a*54}", "place": "{p*60}", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "person-length-limits",
+      "says": "A person's name of 61 characters is refused and changes nothing, and one of 60 is saved.",
+      "from": ["main.given:8", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "{a*61}"}, "answer": {"status": 400, "json": {"error": {"code": "too_long", "message": "Please use at most 60 characters."}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "{a*60}"}, "answer": {"status": 200, "json": {"plant": {"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "{a*60}", "wateredOn": "{today}", "watered": "{a*60}, today"}}}}
+      ]
+    },
+    {
+      "id": "fields-hold-sixty",
+      "says": "The three fields on the page hold 60 characters and no more.",
+      "from": ["main.given:8", "main.given:10"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"type": "{a*61}", "in": "Your name", "who": "ana"},
+        {"see": {"field": "Your name"}, "value": "{a*60}", "who": "ana"},
+        {"type": "{b*61}", "in": "Plant", "who": "ana"},
+        {"see": {"field": "Plant"}, "value": "{b*60}", "who": "ana"},
+        {"type": "{c*61}", "in": "Place", "who": "ana"},
+        {"see": {"field": "Place"}, "value": "{c*60}", "who": "ana"}
+      ]
+    },
+    {
+      "id": "server-waters-once",
+      "says": "The server saves a watering with the spaces around the person's name removed, and refuses every further one that day, by anybody, without changing anything.",
+      "from": ["main.given:3", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "  Ana "}, "answer": {"status": 200, "json": {"plant": {"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"}}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "Ben"}, "answer": {"status": 409, "json": {"error": {"code": "already_watered", "message": "Ana watered it today already."}}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "Ana"}, "answer": {"status": 409, "json": {"error": {"code": "already_watered", "message": "Ana watered it today already."}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"}]}}}
+      ]
+    },
+    {
+      "id": "server-refuses-missing-person",
+      "says": "The server refuses a watering whose person is missing, empty or only spaces, and saves nothing.",
+      "from": ["main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "POST /plants/{id}/water", "send": {}, "answer": {"status": 400, "json": {"error": {"code": "person_missing", "message": "Who are you?"}}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": ""}, "answer": {"status": 400, "json": {"error": {"code": "person_missing", "message": "Who are you?"}}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "   "}, "answer": {"status": 400, "json": {"error": {"code": "person_missing", "message": "Who are you?"}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "no-such-plant",
+      "says": "Watering a plant that doesn't exist is refused with \"There is no such plant.\"",
+      "from": ["main.given:9"],
+      "steps": [
+        {"request": "POST /plants/nobody-{n}/water", "send": {"person": "Ana"}, "answer": {"status": 404, "json": {"error": {"code": "not_found", "message": "There is no such plant."}}}}
+      ]
+    },
+    {
+      "id": "unreadable-bodies",
+      "says": "A body that is not a JSON object, or a field that is not a string, is refused with \"That could not be read.\" and changes nothing.",
+      "from": ["main.given:9", "main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "POST /plants", "send_text": "{oops", "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "POST /plants", "send": ["Palm {n}", "Hall"], "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "POST /plants", "send_text": "null", "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "POST /plants", "send": {"name": 5, "place": "Hall {n}"}, "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "POST /plants", "send": {"name": "Palm {n}", "place": 5}, "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": 5}, "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"place": "{n}"}, "are": []}}}
+      ]
+    },
+    {
+      "id": "body-size-limit",
+      "says": "A body of 10000 bytes is still read, and one of 10001 bytes is refused with \"That is too much.\"",
+      "from": ["main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send_text": "{x*10000}", "answer": {"status": 400, "json": {"error": {"code": "bad_request", "message": "That could not be read."}}}},
+        {"request": "POST /plants", "send_text": "{x*10001}", "answer": {"status": 413, "json": {"error": {"code": "too_large", "message": "That is too much."}}}}
+      ]
+    },
+    {
+      "id": "other-content-type",
+      "says": "A body with another Content-Type than JSON is refused with \"Please send JSON.\" and changes nothing.",
+      "from": ["main.given:9", "main.given:10"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "POST /plants", "send": {"name": "Palm {n}", "place": "Hall"}, "content_type": "text/plain", "answer": {"status": 415, "json": {"error": {"code": "wrong_type", "message": "Please send JSON."}}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "Ana"}, "content_type": "text/plain", "answer": {"status": 415, "json": {"error": {"code": "wrong_type", "message": "Please send JSON."}}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+      ]
+    },
+    {
+      "id": "unknown-address-and-wrong-method",
+      "says": "An unknown address is answered with 404 and a wrong method with 405, each with its message.",
+      "from": ["main.given:7", "main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "GET /nothing-{n}", "answer": {"status": 404, "json": {"error": {"code": "not_found", "message": "There is nothing here."}}}},
+        {"request": "DELETE /plants", "answer": {"status": 405, "json": {"error": {"code": "not_allowed", "message": "That is not possible here."}}}},
+        {"request": "POST /", "answer": {"status": 405, "json": {"error": {"code": "not_allowed", "message": "That is not possible here."}}}},
+        {"request": "GET /plants/{id}/water", "answer": {"status": 405, "json": {"error": {"code": "not_allowed", "message": "That is not possible here."}}}}
+      ]
+    },
+    {
+      "id": "page-from-the-app-alone",
+      "says": "The page comes as text/html without cookies, and loads nothing from other addresses, also while it is used.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"request": "GET /", "answer": {"status": 200, "headers": {"content-type": "text/html", "set-cookie": null}}},
+        {"open": "/", "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"page": {"elsewhere": false}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "order-written-down",
+      "says": "Plants stand in the order in which they were written down, the newest last, also after one of them was watered.",
+      "from": ["main.given:7"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Palm {n}", "place": "Hall"}, "answer": {"status": 201, "keep": {"a": "plant.id"}}},
+        {"request": "POST /plants", "send": {"name": "Aloe {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"b": "plant.id"}}},
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Attic"}, "answer": {"status": 201, "keep": {"c": "plant.id"}}},
+        {"request": "POST /plants/{b}/water", "send": {"person": "Ana"}, "answer": {"status": 200}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [
+          {"id": "{a}", "name": "Palm {n}", "place": "Hall", "wateredBy": null, "wateredOn": null, "watered": "never"},
+          {"id": "{b}", "name": "Aloe {n}", "place": "Kitchen", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"},
+          {"id": "{c}", "name": "Fern {n}", "place": "Attic", "wateredBy": null, "wateredOn": null, "watered": "never"}
+        ]}}},
+        {"open": "/", "who": "ana"},
+        {"order": [{"item": "Palm {n}"}, {"item": "Aloe {n}"}, {"item": "Fern {n}"}], "who": "ana"}
+      ]
+    },
+    {
+      "id": "html-stays-text",
+      "says": "HTML written as a plant's name, its place or a person's name is shown as plain text and never carried out, also in messages.",
+      "from": ["main.given:7", "main.given:10"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"type": "<i>Ana</i>", "in": "Your name", "who": "ana"},
+        {"type": "<img src=x onerror=alert(1)> {n}", "in": "Plant", "who": "ana"},
+        {"type": "<b>Hall</b> {n}", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"text": "<b>Hall</b> {n}", "part": true}, "inside": {"item": "<img src=x onerror=alert(1)> {n}"}, "who": "ana"},
+        {"press": "Water", "inside": {"item": "<img src=x onerror=alert(1)> {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: <i>Ana</i>, today"}, "inside": {"item": "<img src=x onerror=alert(1)> {n}"}, "who": "ana"},
+        {"press": "Water", "inside": {"item": "<img src=x onerror=alert(1)> {n}"}, "who": "ana"},
+        {"see": {"message": "<i>Ana</i> watered it today already."}, "inside": {"item": "<img src=x onerror=alert(1)> {n}"}, "who": "ana"},
+        {"type": "<img src=x onerror=alert(1)> {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"message": "There is a <img src=x onerror=alert(1)> {n} already."}, "inside": {"form": "Add"}, "who": "ana"},
+        {"page": {"popup": false}, "for": 1, "who": "ana"}
+      ]
+    },
+    {
+      "id": "server-out-of-reach-watering",
+      "says": "If the server can't be reached, \"Water\" says \"That didn't work. Please try again.\" at that plant, and it works again afterwards.",
+      "from": ["main.given:9"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"type": "Ana", "in": "Your name", "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "who": "ana"},
+        {"offline": true, "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"message": "That didn't work. Please try again."}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"offline": false, "who": "ana"},
+        {"press": "Water", "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ana"},
+        {"see": {"message": "{any}"}, "times": 0, "inside": {"item": "Fern {n}"}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "server-out-of-reach-adding",
+      "says": "If the server can't be reached, \"Add\" says \"That didn't work. Please try again.\" in the form, and the plant is not shown.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"open": "/", "who": "ana"},
+        {"type": "Fern {n}", "in": "Plant", "who": "ana"},
+        {"type": "Kitchen", "in": "Place", "who": "ana"},
+        {"offline": true, "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"see": {"message": "That didn't work. Please try again."}, "inside": {"form": "Add"}, "who": "ana"},
+        {"see": {"item": "Fern {n}"}, "times": 0, "who": "ana"}
+      ]
+    },
+    {
+      "id": "colours",
+      "says": "The page has the greens that were asked for, white writing on its buttons, and nothing that moves.",
+      "from": ["main.given:13"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"page": {"background": "#F3F8F1", "moving": false}, "who": "ana"},
+        {"see": {"heading": "Plants", "level": 1}, "color": "#1F3326", "who": "ana"},
+        {"see": {"text": "Last watered: never"}, "inside": {"item": "Fern {n}"}, "color": "#1F3326", "who": "ana"},
+        {"see": {"button": "Water"}, "inside": {"item": "Fern {n}"}, "color": "#FFFFFF", "background": "#2F6B3F", "who": "ana"},
+        {"see": {"button": "Add"}, "color": "#FFFFFF", "background": "#2F6B3F", "who": "ana"}
+      ]
+    },
+    {
+      "id": "much-room",
+      "says": "All writing is at least 16px, and there are at least 24px between one plant and the next.",
+      "from": ["main.given:13"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201}},
+        {"request": "POST /plants", "send": {"name": "Palm {n}", "place": "Hall"}, "answer": {"status": 201}},
+        {"open": "/", "who": "ana"},
+        {"see": {"item": "Palm {n}"}, "who": "ana"},
+        {"page": {"smallest_writing": 16, "items_apart": 24}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "telephone",
+      "says": "On a telephone 360px wide plants can be added and watered, buttons and fields are at least 44px high, and even the longest names don't make the page scroll sideways.",
+      "from": ["main.given:13"],
+      "steps": [
+        {"open": "/", "who": "ana", "telephone": true},
+        {"type": "{W*60}", "in": "Your name", "who": "ana"},
+        {"type": "{n}{W*54}", "in": "Plant", "who": "ana"},
+        {"type": "{M*60}", "in": "Place", "who": "ana"},
+        {"press": "Add", "who": "ana"},
+        {"press": "Water", "inside": {"item": "{n}{W*54}"}, "who": "ana"},
+        {"see": {"text": "Last watered: {W*60}, today"}, "inside": {"item": "{n}{W*54}"}, "who": "ana"},
+        {"press": "Water", "inside": {"item": "{n}{W*54}"}, "who": "ana"},
+        {"see": {"message": "{W*60} watered it today already."}, "inside": {"item": "{n}{W*54}"}, "who": "ana"},
+        {"page": {"sideways": false, "lowest_control": 44, "smallest_writing": 16}, "who": "ana"}
+      ]
+    },
+    {
+      "id": "still-there-after-restart",
+      "says": "A Fern that Ana watered is still there after a restart, with its place and \"Ana, today\".",
+      "from": ["main.given:11"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen {n}"}, "answer": {"status": 201, "keep": {"id": "plant.id"}}},
+        {"request": "POST /plants/{id}/water", "send": {"person": "Ana"}, "answer": {"status": 200}},
+        {"restart": true},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "{n}"}, "are": [{"id": "{id}", "name": "Fern {n}", "place": "Kitchen {n}", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"}]}}},
+        {"open": "/", "who": "ben"},
+        {"see": {"text": "Kitchen {n}", "part": true}, "inside": {"item": "Fern {n}"}, "who": "ben"},
+        {"see": {"text": "Last watered: Ana, today"}, "inside": {"item": "Fern {n}"}, "who": "ben"}
+      ]
+    },
+    {
+      "id": "different-changes-at-once",
+      "says": "When different plants are added and watered at the same moment, every change is saved, none is mixed up, and all are there after a restart.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"request": "POST /plants", "send": {"name": "Aloe {n}", "place": "Attic"}, "answer": {"status": 201, "keep": {"a": "plant.id"}}},
+        {"request": "POST /plants", "send": {"name": "Fern {n}", "place": "Kitchen"}, "answer": {"status": 201, "keep": {"b": "plant.id"}}},
+        {"request": "POST /plants", "send": {"name": "Palm {n}", "place": "Hall"}, "answer": {"status": 201, "keep": {"c": "plant.id"}}},
+        {"together": [
+          {"request": "POST /plants/{a}/water", "send": {"person": "Ana"}, "answer": {"status": 200}},
+          {"request": "POST /plants/{b}/water", "send": {"person": "Ben"}, "answer": {"status": 200}},
+          {"request": "POST /plants/{c}/water", "send": {"person": "Cleo"}, "answer": {"status": 200}},
+          {"request": "POST /plants", "send": {"name": "New 1 {n}", "place": "Room 1"}, "answer": {"status": 201}},
+          {"request": "POST /plants", "send": {"name": "New 2 {n}", "place": "Room 2"}, "answer": {"status": 201}},
+          {"request": "POST /plants", "send": {"name": "New 3 {n}", "place": "Room 3"}, "answer": {"status": 201}},
+          {"request": "POST /plants", "send": {"name": "New 4 {n}", "place": "Room 4"}, "answer": {"status": 201}},
+          {"request": "POST /plants", "send": {"name": "New 5 {n}", "place": "Room 5"}, "answer": {"status": 201}}
+        ]},
+        {"restart": true},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "Aloe {n}"}, "are": [{"id": "{a}", "name": "Aloe {n}", "place": "Attic", "wateredBy": "Ana", "wateredOn": "{today}", "watered": "Ana, today"}]}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "Fern {n}"}, "are": [{"id": "{b}", "name": "Fern {n}", "place": "Kitchen", "wateredBy": "Ben", "wateredOn": "{today}", "watered": "Ben, today"}]}}},
+        {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "Palm {n}"}, "are": [{"id": "{c}", "name": "Palm {n}", "place": "Hall", "wateredBy": "Cleo", "wateredOn": "{today}", "watered": "Cleo, today"}]}}},
+        {"repeat": 5, "steps": [
+          {"request": "GET /plants", "answer": {"status": 200, "pick": {"from": "plants", "where": {"name": "New {i} {n}"}, "are": [{"id": "{any}", "name": "New {i} {n}", "place": "Room {i}", "wateredBy": null, "wateredOn": null, "watered": "never"}]}}}
+        ]}
+      ]
+    }
+  ],
+  "cannot": [
+    {"says": "That a plant watered on an earlier day shows \"Ana, yesterday\" or \"Ana, 2 days ago\", and can then be watered again.", "from": ["main.given:3", "main.given:7"]},
+    {"says": "That a new day begins at midnight in the time zone of the computer that the server runs on.", "from": ["main.given:7"]},
+    {"says": "That the file is replaced as a whole and never half written, has the form that was described, and is written before the server says that something worked.", "from": ["main.given:11"]},
+    {"says": "That everything is still there after the program was stopped abruptly, at any moment.", "from": ["main.given:11"]},
+    {"says": "That a change is refused with status 500 and \"That didn't work. Please try again.\", and does not appear in the list, when the file can't be written.", "from": ["main.given:11"]},
+    {"says": "That the program stops with an error and leaves the file untouched when the file can't be read as plants.", "from": ["main.given:11"]},
+    {"says": "That the program runs with Node alone, without any package being installed.", "from": ["main.given:4"]},
+    {"says": "That PORT and PLANTS_FILE are followed, that the program writes its one line when it is ready, listens on all network addresses, and ends with the right exit codes.", "from": ["main.given:4", "main.given:11"]}
+  ]
+}

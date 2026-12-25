@@ -1,0 +1,221 @@
+=== FILE plan.json
+{"setup":["chmod +x split"],"rests_on":["split"],"ports":[],"start":[],"clean":"","passes":[],"places":[{"name":"split","at":"$GIVEN_ROOT/split","is":"a command for the terminal, used as split paid, split list or split settle in the folder where split.json is kept"}],"opens":"split","chosen":["It works on Linux and Mac, but not directly on Windows, because the way it keeps two payments from getting in each other's way isn't there.","A split.json that is set to read-only is respected: split paid says that it can't be written.","A split.json changed by hand is still read as long as it keeps the same shape, but not when the same person is spelled in two ways in it."],"good_to_know":["Your computer already has another command called split. Start this one by its full path, $GIVEN_ROOT/split, or put $GIVEN_ROOT at the front of your PATH, which then hides the other one.","The payments are in split.json in the folder where you use the command, so go to the same folder each time."],"owns":[{"piece":"main","files":[]},{"piece":"paid","files":[{"path":"split_app/paid.py","has":"run(words: list[str]) -> list[str]. words is what was typed after `split paid`. Returns a list of exactly one line without a line end: \"<by> paid <amount> for <what>.\", or \"<by> paid <amount> for <what> (<name>, <name>).\" when the payment's \"for\" is a list. The line is made from the dict that add_payment returns. Never prints and never ends the program. Raises SplitError, in this order of checks: (1) \"Use it like this: split paid Ana 30 pizza --for Ben,Cleo.\" when the name word, the amount word or what it was for is missing (what it was for is also missing when it is empty after cleaning), when --for is there more than once, has no word after it, has a word after it that is blank or starts with two hyphens, or when any other word starts with two hyphens; (2) \"<the amount as typed> is not an amount.\" unless the whole word is ASCII digits 0-9, optionally followed by a point and one or two such digits, and is more than zero; (3) \"A name can't be empty or have a comma in it.\" when the name word is blank or has a comma, or when any name between the commas of --for is blank. Names and what it was for are cleaned with \" \".join(text.split()). The amount becomes whole cents without floats. SplitErrors of add_payment are let through. Imports only from split_app.common (SplitError, add_payment, format_amount) and the standard library: add_payment(by, cents, what, for_names) takes None as for_names when there is no --for, corrects spellings and removes repeated names itself, and returns the dict with by, cents, what and for."}]},{"piece":"list","files":[{"path":"split_app/list.py","has":"run(words: list[str]) -> list[str]. words is what was typed after `split list`. Raises SplitError(\"Use split list without anything after it.\") when words isn't empty, before reading anything. Returns the lines to show, without line ends: for each payment, in the order of read_payments(), \"<number>. <by> <amount> <what>\", where <number> is its place in that order, counted from 1, in plain digits without spaces or zeros in front, followed by \" (<name>, <name>)\" when its \"for\" is a list, and then \"Together <sum>\" without a number; only [\"Nothing was paid yet.\"] when there are no payments. SplitErrors of read_payments are let through. Never prints, writes or ends the program. Imports only from split_app.common (SplitError, format_amount, read_payments)."}]},{"piece":"settle","files":[{"path":"split_app/settle.py","has":"run(words: list[str]) -> list[str]. words is what was typed after `split settle`. Raises SplitError(\"Use split settle without anything after it.\") when words isn't empty, before reading anything. Returns the lines to show, without line ends: \"<giver> gives <receiver> <amount>\" for each, sorted by giver and then by receiver in the order of sort_names, never with an amount of 0.00; only [\"Nobody owes anything.\"] when there is nothing to give or nothing was paid. Each payment is shared by itself in whole cents, among people(payments) when its \"for\" is None and otherwise among the names in \"for\"; the cents that are left go one each to the first of these by sort_names. Then the one who owes most gives to the one who is owed most, the smaller of the two amounts, until nobody owes anything; among equals the first by sort_names is taken. SplitErrors of read_payments are let through. Never prints, writes or ends the program. Imports only from split_app.common (SplitError, format_amount, people, read_payments, sort_names) and the standard library."}]}]}
+=== FILE split
+#!/usr/bin/env python3
+import os
+import sys
+
+import split_app.list
+import split_app.paid
+import split_app.settle
+from split_app.common import SplitError
+
+COMMANDS = {
+    "paid": split_app.paid.run,
+    "list": split_app.list.run,
+    "settle": split_app.settle.run,
+}
+
+
+def answer(words):
+    try:
+        "".join(words).encode("utf-8")
+    except UnicodeEncodeError:
+        raise SplitError("What you typed has characters in it that can't be read.") from None
+    if not words or words[0] not in COMMANDS:
+        raise SplitError("Use split paid, split list or split settle.")
+    return COMMANDS[words[0]](words[1:])
+
+
+def show(stream, lines):
+    stream.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
+    stream.flush()
+
+
+def fail(message):
+    show(sys.stderr, [message])
+    return 1
+
+
+def main():
+    try:
+        lines = answer(sys.argv[1:])
+    except SplitError as error:
+        return fail(str(error))
+    except KeyboardInterrupt:
+        return fail("The command was stopped.")
+    except Exception:
+        return fail("Something went wrong that split didn't expect.")
+
+    try:
+        show(sys.stdout, lines)
+    except OSError:
+        # Python flushes the output once more when it ends, and would complain again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return fail("The answer couldn't be shown.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+=== FILE split_app/__init__.py
+=== FILE split_app/common.py
+"""What the commands share: the payments in split.json, names and amounts."""
+
+import contextlib
+import fcntl
+import json
+import os
+import shutil
+import unicodedata
+
+FILE = "split.json"
+TEMPORARY_FILE = ".split.json.tmp"
+
+
+class SplitError(Exception):
+    """Something went wrong; the message is the one plain sentence to show."""
+
+
+def read_payments():
+    """Return all payments, the first one written first."""
+    try:
+        with open(FILE, encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, RecursionError):
+        data = None
+    if not _is_ours(data):
+        raise SplitError("split.json can't be read, so nothing was changed.")
+    return data["payments"]
+
+
+def add_payment(by, cents, what, for_names):
+    """Write down a payment and return it as it was kept.
+
+    for_names is a list of names, or None for everyone.
+    """
+    try:
+        # Locking the folder itself leaves no lock file behind, and the system
+        # lets go of the lock even when the command is killed.
+        folder = os.open(".", os.O_RDONLY)
+        try:
+            fcntl.flock(folder, fcntl.LOCK_EX)
+            payments = read_payments()
+            known = {_person(name): name for name in _names(payments)}
+            by = known.setdefault(_person(by), by)
+            if for_names is not None:
+                spelled = [known.setdefault(_person(name), name) for name in for_names]
+                for_names = list(dict.fromkeys(spelled))
+            payment = {"by": by, "cents": cents, "what": what, "for": for_names}
+            _write_payments(payments + [payment])
+        finally:
+            os.close(folder)
+    except OSError:
+        raise SplitError("split.json can't be written, so nothing was written down.") from None
+    return payment
+
+
+def people(payments):
+    """Return everyone who paid or was named in a payment, sorted by name."""
+    return sort_names(set(_names(payments)))
+
+
+def sort_names(names):
+    return sorted(names, key=str.casefold)
+
+
+def format_amount(cents):
+    return f"{cents // 100}.{cents % 100:02d}"
+
+
+def _person(name):
+    """Return what is equal for two spellings of the same person."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _names(payments):
+    for payment in payments:
+        yield payment["by"]
+        yield from payment["for"] or []
+
+
+def _write_payments(payments):
+    """Replace split.json as a whole; only to be used while the folder is locked."""
+    data = {"app": "split", "version": 1, "payments": payments}
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    exists = os.path.exists(FILE)
+    # Replacing a file works even when it is read-only, so that is checked here.
+    if exists and not os.access(FILE, os.W_OK):
+        raise PermissionError(FILE)
+    _remove_temporary_file()
+    try:
+        with open(TEMPORARY_FILE, "x", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        if exists:
+            shutil.copymode(FILE, TEMPORARY_FILE)
+        os.replace(TEMPORARY_FILE, FILE)
+    finally:
+        _remove_temporary_file()
+
+
+def _remove_temporary_file():
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(TEMPORARY_FILE)
+
+
+def _is_ours(data):
+    if not (
+        isinstance(data, dict)
+        and data.keys() == {"app", "version", "payments"}
+        and data["app"] == "split"
+        and type(data["version"]) is int
+        and data["version"] == 1
+        and isinstance(data["payments"], list)
+        and all(_is_payment(payment) for payment in data["payments"])
+    ):
+        return False
+    known = {}
+    return all(known.setdefault(_person(name), name) == name for name in _names(data["payments"]))
+
+
+def _is_payment(value):
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"by", "cents", "what", "for"}
+        and _is_name(value["by"])
+        and type(value["cents"]) is int
+        and value["cents"] > 0
+        and _is_text(value["what"])
+        and (value["for"] is None or _is_name_list(value["for"]))
+    )
+
+
+def _is_name_list(value):
+    return (
+        isinstance(value, list)
+        and len(value) > 0
+        and all(_is_name(name) for name in value)
+        and len(set(value)) == len(value)
+    )
+
+
+def _is_name(value):
+    return _is_text(value) and "," not in value
+
+
+def _is_text(value):
+    if not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value:
+        return False
+    try:
+        # JSON can hold halves of characters, which can't be shown.
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+=== FILE .gitignore
+__pycache__/
+=== END

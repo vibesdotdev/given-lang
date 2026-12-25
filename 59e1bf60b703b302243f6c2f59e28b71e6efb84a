@@ -1,0 +1,47 @@
+=== FILE command_settle.py
+"""split settle: says who gives how much to whom."""
+
+from trip import Refused, euros, people, read_payments
+
+
+def run(words):
+    if words:
+        raise Refused("split settle takes nothing after it.")
+    payments = read_payments()
+    names = people(payments)
+    gifts = settle(names, balances(names, payments))
+    if not gifts:
+        return "Nobody owes anything."
+    return "\n".join(
+        f"{giver} gives {receiver} {euros(cents)}" for giver, receiver, cents in gifts
+    )
+
+
+def balances(names, payments):
+    """What each person gets back in cents, below zero for what they owe."""
+    balance = dict.fromkeys(names, 0)
+    for payment in payments:
+        balance[payment["who"]] += payment["cents"]
+        if payment["for"] is None:
+            sharers = names
+        else:
+            sharers = [name for name in names if name in payment["for"]]
+        share, left_over = divmod(payment["cents"], len(sharers))
+        for position, name in enumerate(sharers):
+            balance[name] -= share + (position < left_over)
+    return balance
+
+
+def settle(names, balance):
+    """The gifts that bring every balance to zero, as (giver, receiver, cents)."""
+    balance = dict(balance)
+    gifts = []
+    for giver in names:
+        for receiver in names:
+            cents = min(-balance[giver], balance[receiver])
+            if cents > 0:
+                balance[giver] += cents
+                balance[receiver] -= cents
+                gifts.append((giver, receiver, cents))
+    return gifts
+=== END

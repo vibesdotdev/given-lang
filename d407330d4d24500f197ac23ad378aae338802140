@@ -1,0 +1,934 @@
+=== FILE tester.json
+{
+  "setup": [],
+  "run": "python3 tester.py",
+  "steps": "HOW A CHECK WORKS\nA check is a list of steps, done one after the other. The first step that fails ends the check. Every check starts with an empty place of its own on the disk, so checks never see each other's payments. A step is a JSON object of exactly one of the nine kinds below; a field that isn't described for its kind makes the step unusable.\n\nUSERS AND FOLDERS\n\"who\" (text, optional, in every kind except repeat and together) says which user does the step. Without it, it is the user \"me\". Each user has their own last answer and their own folder, which has the user's name and is empty at first: `split` used by \"ben\" runs in the folder ben, and by \"me\" in the folder me.\n\"in\" (text, optional, in the same kinds) names another folder to do the step in, for example \"trip\", \"me/day1\" (a folder inside the folder of \"me\") or \"me\". Users who share payments all need the same \"in\". A folder that isn't there yet is made. A path can't begin with / or have .. in it. When looking at \"output\", \"error\" or \"code\", \"in\" changes nothing: the last answer belongs to the user, not to the folder.\n\nWORDS IN BRACES\nIn every text of a step, {n} is replaced by a short word of four small letters that is different for every check and the same all through one. {i} is the number of the round, from 1, inside \"repeat\" and \"together\" with \"times\"; the innermost one counts. {name} is what a \"keep\" step kept under that name. Any other {word} that begins with a small letter makes the step unusable. Other braces, such as those of JSON or a{2} in a regular expression, stay as they are. The app has no secrets, so there is no word for one. It doesn't keep running, so there is no step to start it again: what was saved is seen by simply using the next command.\n\n1. RUN: use the command split.\n{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\", \"--for\", \"Ben,Cleo\"]}\n{\"run\": [\"list\"], \"who\": \"ben\", \"in\": \"trip\", \"within\": 20}\n\"run\" is the list of words after `split`, each handed over exactly as it is, also with spaces, tabs or line ends in it or when empty; no shell changes them. [] is split without a command. The step waits until the command has ended and keeps its normal output, error output and exit code as the last answer of the user. It doesn't judge them: an error of the app doesn't fail this step, so look at the answer afterwards. It fails only when the command can't be started or hasn't ended in time.\nOptional:\n- \"within\": seconds the command may take, more than 0 and up to 60; 5 when it isn't there. Give more when a lot happens at once, or after a command was killed.\n- \"stop\": kills the command in the middle, without warning. A number is the seconds after its start, such as 0.03; it can also be a text, so that {i} can be used: \"0.0{i}\". \"writing\" kills it as soon as any file in its folder is made, changed or taken away. A command that ended before that is left alone and the step is still fine. The code of a killed command is \"stopped\". Because the moment is never exactly the same, look afterwards for what has to be true both when the payment was written and when it wasn't.\n- \"no_space\": true lets everything this command writes to a file fail, as if the disk were full. Works on every computer.\n- \"env\": {\"PYTHONIOENCODING\": \"latin-1\"} sets environment variables for this command only.\n\n2. LOOK: look at one thing and compare it.\n{\"look\": \"output\", \"lines\": [\"Ana 30.00 pizza\", \"Together 30.00\"]}\n{\"look\": \"error\", \"lines\": [\"ten is not an amount.\"]}\n{\"look\": \"code\", \"is\": 1}\n{\"look\": \"files\", \"lines\": [\"split.json\"]}\n{\"look\": \"file\", \"name\": \"split.json\", \"json\": {\"app\": \"split\", \"version\": 1, \"payments\": []}}\n\"look\" is one of:\n- \"output\": the normal output of this user's last command.\n- \"error\": its error output.\n- \"code\": its exit code, as a text without a line end, such as 0 or 1, or stopped when \"stop\" killed it. Compare it with \"is\".\n- \"files\": the names of everything in the folder, hidden ones too, each on a line, sorted by character code; a folder has / after its name. An empty folder gives an empty text. This is also how to see that split.json isn't there: {\"look\": \"files\", \"lines\": []}.\n- \"file\": what is in the file \"name\" (needed here and only here), byte for byte. Fails when there is no such file.\nLooking happens at once, without waiting, because every command has ended by then. Give at least one of these; when there are several, all have to be true. Capitals, spaces and line ends always count, and nothing is trimmed:\n- \"lines\": [texts]: these lines, in this order, each with a line end after it, and nothing else. [] means completely empty. This is the best one for whole answers.\n- \"lines_any_order\": [texts]: the same, but in any order. A line that is there twice has to be named twice.\n- \"one_of\": [[texts], [texts]]: exactly one of these lists of lines, each meant as in \"lines\".\n- \"is\": text or whole number: the whole text is exactly this. For output, that includes the line end: \"Together 30.00\\n\".\n- \"isnt\": text or whole number: the whole text is anything but this.\n- \"has\": text or [texts]: each of them is somewhere in it.\n- \"hasnt\": text or [texts]: none of them is anywhere in it.\n- \"order\": [texts]: all are in it, each one after the end of the one before.\n- \"count\": {\"text\": 2}: each text is in it exactly this many times (0 or more).\n- \"matches\": a Python regular expression that has to fit the whole text, line ends included; a point doesn't fit a line end. \"(.*\\\\n)*Together 30\\\\.00\\\\n\" says what the last line is; \"[^\\\\n]+\\\\.\\\\n\" says that it is one line that ends with a full stop. What is put in for words in braces is taken literally.\n- \"json\": any JSON value: the text is JSON with exactly this value. The order of the keys, spaces and the way letters are escaped don't count; the order in lists does, and 1, 1.0 and true are all different.\n\n3. KEEP: keep a text for later steps of the same check.\n{\"keep\": \"before\", \"from\": \"file\", \"name\": \"split.json\"}\n{\"keep\": \"sum\", \"from\": \"output\", \"part\": \"Together (.*)\"}\n\"keep\" is the name: a small letter, then letters, digits or _; not n or i. \"from\" is one of the five things that \"look\" can be, with \"name\" for \"file\". Without \"part\", the whole text is kept, byte for byte. \"part\" is a Python regular expression with exactly one group in ( ): what the group has at the first place where it fits is kept, and the step fails when it fits nowhere. Later, {before} stands for it in any text. So {\"look\": \"file\", \"name\": \"split.json\", \"is\": \"{before}\"} says that a file hasn't changed by a single byte, and \"isnt\" says that it has. Keeping the same name again replaces it.\n\n4. WRITE: put a file or folder there without using the app, for instance a split.json made by something else.\n{\"write\": \"split.json\", \"text\": \"hello\"}\n{\"write\": \"split.json\", \"json\": {\"app\": \"other\"}}\n{\"write\": \"split.json\", \"hex\": \"ff fe 00\"}\n{\"write\": \"split.json\", \"folder\": true}\n\"write\" is the name in the folder. Exactly one of: \"text\", written as UTF-8 exactly as it is, \"\" for an empty file; \"json\", any value, written as JSON; \"hex\", the bytes in hexadecimal; \"folder\": true, which makes an empty folder with that name. A file that is there is replaced. Making a folder fails when the name is taken.\n\n5. REMOVE: take a file, or a folder with all that is in it, away.\n{\"remove\": \"split.json\"}\nFails when it isn't there.\n\n6. PROTECT: change what the user may do with a file or folder.\n{\"protect\": \".\", \"from\": \"writing\"}\n{\"protect\": \"split.json\", \"from\": \"reading\"}\n{\"protect\": \".\", \"from\": \"nothing\"}\n\"protect\" is the name in the folder, or \".\" for the folder itself. \"from\" is \"writing\", \"reading\", or \"nothing\", which allows both again. To make sure that split.json can't be written, protect \".\" and not only split.json: a file that is itself protected can still be replaced as a whole. Fails when the name isn't there. Rights mean nothing to the user root; there this step is reported as broken, and \"no_space\" in a run step is the way that always works.\n\n7. TOGETHER: several users use split at the very same moment.\n{\"together\": [{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\"], \"who\": \"a\", \"in\": \"trip\"}, {\"run\": [\"list\"], \"who\": \"b\", \"in\": \"trip\"}]}\n{\"together\": [{\"run\": [\"paid\", \"P{i}\", \"{i}\", \"pizza\"], \"who\": \"p{i}\", \"in\": \"trip\", \"within\": 30}], \"times\": 20}\n\"together\" is a list of run steps, with everything a run step can have. With \"times\" (1 to 50, optional) the whole list is taken that many times, with {i} from 1 on, and all of it starts at once. That can be 50 commands at most. Every command needs a \"who\" of its own, or the step is unusable; without \"in\" each would use a folder of its own. The step ends when all commands have ended, and fails when one of them fails as a run step does. Then look at the answer of each by its \"who\", for all of them with a repeat step, and at what they left with one more `split list` in the same \"in\".\n\n8. REPEAT: do some steps several times.\n{\"repeat\": [{\"run\": [\"list\"], \"who\": \"p{i}\", \"in\": \"trip\"}, {\"look\": \"code\", \"who\": \"p{i}\", \"is\": 0}], \"times\": 20}\n\"repeat\" is a list of steps of any kind, \"times\" (1 to 200) is how often they are done, one round after the other, with {i} from 1 on. The first step that fails ends the check.\n\nNOTES\n- There are eight kinds to do or look at things with: run, look, keep, write, remove, protect, together and repeat.\n- The whole check may take 2 minutes; after that it has failed.\n- A run step alone never shows that the app is right. After each one that matters, look at \"output\", \"error\" and \"code\"; for an error of the app, the output is \"lines\": [], the code is 1, and the error has its sentence.\n\nA WHOLE CHECK\n[{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\"]}, {\"look\": \"code\", \"is\": 0}, {\"look\": \"output\", \"lines\": [\"Ana paid 30.00 for pizza.\"]}, {\"look\": \"error\", \"lines\": []}, {\"keep\": \"before\", \"from\": \"file\", \"name\": \"split.json\"}, {\"run\": [\"paid\", \"Ana\", \"ten\", \"pizza\"]}, {\"look\": \"code\", \"is\": 1}, {\"look\": \"output\", \"lines\": []}, {\"look\": \"error\", \"lines\": [\"ten is not an amount.\"]}, {\"look\": \"file\", \"name\": \"split.json\", \"is\": \"{before}\"}]"
+}
+=== FILE .gitignore
+__pycache__/
+=== FILE tester.py
+"""Tries the checks in $GIVEN_CHECKS on split and writes $GIVEN_RESULTS."""
+
+import json
+import os
+import resource
+import shlex
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from string import ascii_lowercase
+
+from check import Check, Failed
+from shape import Unusable
+
+AT_ONCE = 6
+OPEN_FILES = 4096
+LONGEST_TEXT = 2000
+
+
+def allow_open_files():
+    """Many commands at once need more pipes than macOS allows by default."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = OPEN_FILES if hard == resource.RLIM_INFINITY else min(OPEN_FILES, hard)
+    if soft != resource.RLIM_INFINITY and soft < wanted:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+
+
+def find_app(given):
+    if os.environ.get("GIVEN_NOTHING"):
+        return ["sh", "-c", ":"]
+    places = given["places"]
+    opens = given.get("opens")
+    place = next((p for p in places if opens in (p["name"], p["at"])), places[0])
+    path = Path(place["at"]).absolute()
+    if path.is_dir():
+        path = path / "split"
+    if path.exists():
+        return [str(path)]
+    # Not a path, so it is a command line such as "python3 /some/where/split".
+    return shlex.split(place["at"])
+
+
+def word(number):
+    return "q" + "".join(ascii_lowercase[number // 26**place % 26] for place in (2, 1, 0))
+
+
+def printable(text):
+    return text.encode("utf-8", "backslashreplace").decode()[:LONGEST_TEXT]
+
+
+def try_check(given, number):
+    asked = given["checks"][number]
+    result = {"id": asked["id"], "ok": False}
+    check = None
+    try:
+        check = Check(find_app(given), word(number))
+        check.run(asked.get("steps"))
+        return {"id": asked["id"], "ok": True}
+    except Failed as problem:
+        why = str(problem)
+    except Unusable as problem:
+        why = str(problem)
+        result["unusable"] = True
+    except Exception as problem:
+        why = f"{type(problem).__name__}: {problem}"
+        result["broken"] = True
+    finally:
+        if check:
+            check.clean()
+    if check and check.place:
+        why = f"Step {check.place}: {why}"
+        result["step"] = check.step
+    result["why"] = printable(why)
+    result["seen"] = printable(check.seen) if check else ""
+    return result
+
+
+def main():
+    allow_open_files()
+    given = json.loads(Path(os.environ["GIVEN_CHECKS"]).read_text(encoding="utf-8"))
+    numbers = range(len(given["checks"]))
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        results = list(pool.map(lambda number: try_check(given, number), numbers))
+    Path(os.environ["GIVEN_RESULTS"]).write_text(
+        json.dumps({"results": results}, indent=2), encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    main()
+=== FILE check.py
+"""Does the steps of one check, in a place on the disk that only it uses."""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from collections import namedtuple
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from pathlib import Path, PurePosixPath
+from threading import Barrier
+
+from matching import mismatch
+from shape import MOST_TOGETHER, Unusable, check_steps, fill, kind_of
+
+CHECK_SECONDS = 120
+COMMAND_SECONDS = 5
+LONGEST_COMMAND_SECONDS = 60
+
+Command = namedtuple("Command", "who words folder env within stop no_space")
+Answer = namedtuple("Answer", "words output error code")
+
+
+class Failed(Exception):
+    """The app, or what it left, isn't what the step wants."""
+
+
+def inside(folder, name):
+    path = PurePosixPath(name)
+    if path.is_absolute() or ".." in path.parts or "\0" in name:
+        raise Unusable(f"{name!r} is not a path inside the folder")
+    return folder / path
+
+
+def snapshot(folder):
+    found = {}
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            with suppress(FileNotFoundError):
+                about = entry.stat(follow_symlinks=False)
+                found[entry.name] = (about.st_ino, about.st_size, about.st_mtime_ns)
+    return found
+
+
+def kill(process):
+    # macOS answers with PermissionError when the group has only just ended.
+    with suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def wait_for_writing(process, folder, before, ends):
+    """Whether something in the folder changed while the command was running."""
+    while process.poll() is None and time.monotonic() < ends:
+        if snapshot(folder) != before:
+            return True
+        time.sleep(0)
+    return False
+
+
+def decode(data):
+    # Bytes that aren't UTF-8 survive this, so texts compare byte for byte.
+    return data.decode("utf-8", "surrogateescape")
+
+
+def encode(text):
+    return text.encode("utf-8", "surrogateescape")
+
+
+def transcript(answer):
+    words = " ".join(shlex.quote(word) for word in ("split", *answer.words))
+    return f"$ {words}\n{answer.output}{answer.error}(exit code: {answer.code})"
+
+
+class Check:
+    def __init__(self, app, word):
+        self.app = app
+        self.words = {"n": word}
+        self.base = Path(tempfile.mkdtemp(prefix="split-check-"))
+        self.ends = time.monotonic() + CHECK_SECONDS
+        self.answers = {}
+        self.protected = []
+        self.step = None
+        self.place = ""
+        self.seen = ""
+
+    def run(self, steps):
+        check_steps(steps)
+        self.do_all(steps, self.words)
+
+    def clean(self):
+        for path in self.protected:
+            with suppress(OSError):
+                path.chmod(0o700)
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def do_all(self, steps, extra, where=""):
+        for number, step in enumerate(steps, 1):
+            self.step, self.place = step, f"{where}{number}"
+            if time.monotonic() > self.ends:
+                raise Failed(f"expected the check to be done in {CHECK_SECONDS} seconds; it wasn't")
+            try:
+                self.do(step, extra)
+            except OSError as problem:
+                raise Failed(f"expected that this can be done; instead: {problem}") from problem
+
+    def do(self, step, extra):
+        kind = kind_of(step)
+        if kind == "repeat":
+            self.repeat(step)
+        elif kind == "together":
+            self.together(step, extra)
+        else:
+            getattr(self, kind)(fill(step, {**extra, **self.words}))
+
+    def repeat(self, step):
+        place = self.place
+        for number in range(1, step["times"] + 1):
+            self.do_all(step["repeat"], {"i": str(number)}, f"{place}, round {number}, step ")
+
+    def together(self, step, extra):
+        rounds = [extra]
+        if "times" in step:
+            rounds = [{"i": str(number)} for number in range(1, step["times"] + 1)]
+        commands = [
+            self.prepare(fill(one, {**words, **self.words}))
+            for words in rounds
+            for one in step["together"]
+        ]
+        if len(commands) > MOST_TOGETHER:
+            raise Unusable(f"more than {MOST_TOGETHER} commands together")
+        if len({command.who for command in commands}) < len(commands):
+            raise Unusable('every command in "together" needs a "who" of its own')
+        start = Barrier(len(commands))
+        with ThreadPoolExecutor(len(commands)) as pool:
+            running = [pool.submit(self.use, command, start) for command in commands]
+        for one in running:
+            one.result()
+
+    def do_run(self, step):
+        self.use(self.prepare(step))
+
+    def folder(self, step):
+        folder = inside(self.base, step.get("in", step.get("who", "me")))
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def prepare(self, step):
+        if any("\0" in word for word in step["run"]):
+            raise Unusable("a word of a command can't have a zero byte in it")
+        stop = step.get("stop")
+        if stop is not None and stop != "writing":
+            try:
+                stop = float(stop)
+            except ValueError:
+                raise Unusable(f'"stop" is {stop!r}, not seconds or "writing"') from None
+            if not 0 <= stop <= LONGEST_COMMAND_SECONDS:
+                raise Unusable(f'"stop" has to be from 0 to {LONGEST_COMMAND_SECONDS} seconds')
+        env = {name: value for name, value in os.environ.items() if not name.startswith("GIVEN_")}
+        env.update(step.get("env", {}))
+        return Command(
+            who=step.get("who", "me"),
+            words=step["run"],
+            folder=self.folder(step),
+            env=env,
+            within=step.get("within", COMMAND_SECONDS),
+            stop=stop,
+            no_space=step.get("no_space", False),
+        )
+
+    def use(self, command, start=None):
+        if start:
+            start.wait()
+        line = [*self.app, *map(encode, command.words)]
+        if command.no_space:
+            line = ["sh", "-c", 'ulimit -f 0; exec "$@"', "sh", *line]
+        before = snapshot(command.folder) if command.stop == "writing" else None
+        process = subprocess.Popen(
+            line,
+            cwd=command.folder,
+            env=command.env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        ends = min(time.monotonic() + command.within, self.ends)
+        stopped = late = False
+        if command.stop == "writing":
+            stopped = wait_for_writing(process, command.folder, before, ends)
+            if stopped:
+                kill(process)
+        limit = max(0, ends - time.monotonic())
+        stops_first = isinstance(command.stop, float) and command.stop <= limit
+        try:
+            output, error = process.communicate(timeout=command.stop if stops_first else limit)
+        except subprocess.TimeoutExpired:
+            kill(process)
+            output, error = process.communicate()
+            stopped = stopped or stops_first
+            late = not stopped
+        killed = stopped and process.returncode == -signal.SIGKILL
+        code = "stopped" if killed else str(process.returncode)
+        answer = Answer(command.words, decode(output), decode(error), code)
+        self.answers[command.who] = answer
+        self.seen = transcript(answer)
+        if late:
+            raise Failed(
+                f"expected {shlex.quote(' '.join(['split', *command.words]))} to end "
+                f"within {command.within} seconds; it was still running"
+            )
+
+    def text_of(self, thing, step):
+        if thing == "files":
+            entries = sorted(self.folder(step).iterdir(), key=lambda path: path.name)
+            text = "".join(f"{path.name}{'/' if path.is_dir() else ''}\n" for path in entries)
+            self.seen = f"Files in the folder:\n{text}"
+        elif thing == "file":
+            path = inside(self.folder(step), step["name"])
+            if not path.exists():
+                raise Failed(f"expected a file {step['name']}; there is none")
+            text = decode(path.read_bytes())
+            self.seen = f"{step['name']}:\n{text}"
+        else:
+            who = step.get("who", "me")
+            if who not in self.answers:
+                raise Unusable(f"{who!r} hasn't used a command yet")
+            text = getattr(self.answers[who], thing)
+            self.seen = transcript(self.answers[who])
+        return text
+
+    def do_look(self, step):
+        problem = mismatch(step, self.text_of(step["look"], step))
+        if problem:
+            raise Failed(f"{step['look']}: {problem}")
+
+    def do_keep(self, step):
+        text = self.text_of(step["from"], step)
+        if "part" in step:
+            try:
+                pattern = re.compile(step["part"])
+            except re.error as problem:
+                raise Unusable(f'"part" is not a regular expression: {problem}') from None
+            if pattern.groups != 1:
+                raise Unusable('"part" needs exactly one group')
+            found = pattern.search(text)
+            if not found or found.group(1) is None:
+                raise Failed(f"expected something that fits {step['part']!r}; there was: {text!r}")
+            text = found.group(1)
+        self.words[step["keep"]] = text
+
+    def do_write(self, step):
+        path = inside(self.folder(step), step["write"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if "folder" in step:
+            path.mkdir()
+        elif "hex" in step:
+            try:
+                data = bytes.fromhex(step["hex"])
+            except ValueError:
+                raise Unusable('"hex" is not hexadecimal') from None
+            path.write_bytes(data)
+        elif "json" in step:
+            path.write_bytes(encode(json.dumps(step["json"], ensure_ascii=False)))
+        else:
+            path.write_bytes(encode(step["text"]))
+
+    def do_remove(self, step):
+        path = inside(self.folder(step), step["remove"])
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+    def do_protect(self, step):
+        path = inside(self.folder(step), step["protect"])
+        mode = path.stat().st_mode & 0o777
+        self.protected.append(path)
+        if step["from"] == "nothing":
+            path.chmod(mode | 0o600)
+            return
+        bits, access = (0o222, os.W_OK) if step["from"] == "writing" else (0o444, os.R_OK)
+        path.chmod(mode & ~bits)
+        if os.access(path, access):
+            raise RuntimeError("rights mean nothing to the user who runs the tester")
+=== FILE matching.py
+"""Compares a text with what a look step wants of it."""
+
+import json
+import re
+
+from shape import Unusable
+
+
+def joined(lines):
+    return "".join(f"{line}\n" for line in lines)
+
+
+def listed(wanted):
+    return [wanted] if isinstance(wanted, str) else wanted
+
+
+def same_lines(wanted, text):
+    ended = not text or text.endswith("\n")
+    return ended and sorted(text.split("\n")) == sorted(joined(wanted).split("\n"))
+
+
+def in_order(wanted, text):
+    position = 0
+    for part in wanted:
+        found = text.find(part, position)
+        if found < 0:
+            return False
+        position = found + len(part)
+    return True
+
+
+def fits(pattern, text):
+    try:
+        return re.fullmatch(pattern, text) is not None
+    except re.error as problem:
+        raise Unusable(f'"matches" is not a regular expression: {problem}') from None
+
+
+def same_json(wanted, text):
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return False
+    # As text, because 1, 1.0 and True are equal in Python.
+    return json.dumps(value, sort_keys=True) == json.dumps(wanted, sort_keys=True)
+
+
+RULES = {
+    "lines": ("exactly these lines", lambda wanted, text: text == joined(wanted)),
+    "lines_any_order": ("exactly these lines in any order", same_lines),
+    "one_of": (
+        "exactly one of these lists of lines",
+        lambda wanted, text: any(text == joined(lines) for lines in wanted),
+    ),
+    "is": ("exactly", lambda wanted, text: text == str(wanted)),
+    "isnt": ("anything but", lambda wanted, text: text != str(wanted)),
+    "has": ("to have in it", lambda wanted, text: all(part in text for part in listed(wanted))),
+    "hasnt": (
+        "not to have in it",
+        lambda wanted, text: not any(part in text for part in listed(wanted)),
+    ),
+    "order": ("to have in it, in this order", in_order),
+    "count": (
+        "to have in it exactly this many times",
+        lambda wanted, text: all(text.count(part) == times for part, times in wanted.items()),
+    ),
+    "matches": ("to fit as a whole", fits),
+    "json": ("JSON with exactly this value", same_json),
+}
+
+
+def mismatch(step, text):
+    """What was expected and what was there, or None when everything is as wanted."""
+    for field, (words, holds) in RULES.items():
+        if field in step and not holds(step[field], text):
+            wanted = json.dumps(step[field], ensure_ascii=False)
+            there = json.dumps(text, ensure_ascii=False)
+            return f"expected {words}: {wanted}; there was: {there}"
+    return None
+=== FILE shape.py
+"""What a step may look like, and the words in braces in its texts."""
+
+import json
+import re
+
+MOST_TOGETHER = 50
+MOST_ROUNDS = 200
+NAME = r"[a-z]\w*"
+PATTERN_FIELDS = ("matches", "part")
+
+
+class Unusable(Exception):
+    """The step can't be understood."""
+
+
+def anything(value):
+    return True
+
+
+def text(value):
+    return isinstance(value, str)
+
+
+def whole(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def number(value):
+    return whole(value) or isinstance(value, float)
+
+
+def list_of(kind):
+    return lambda value: isinstance(value, list) and all(map(kind, value))
+
+
+def object_of(kind):
+    return lambda value: isinstance(value, dict) and all(map(kind, value.values()))
+
+
+def either(*kinds):
+    return lambda value: any(kind(value) for kind in kinds)
+
+
+def among(*options):
+    return lambda value: text(value) and value in options
+
+
+def rounds(most):
+    return lambda value: whole(value) and 1 <= value <= most
+
+
+def seconds(value):
+    return number(value) and 0 < value <= 60
+
+
+def yes(value):
+    return value is True
+
+
+def new_name(value):
+    return text(value) and re.fullmatch(NAME, value) and value not in ("n", "i")
+
+
+def some_steps(value):
+    return isinstance(value, list) and len(value) > 0
+
+
+texts = list_of(text)
+thing = among("output", "error", "code", "files", "file")
+
+WHERE = {"who": text, "in": text}
+WANTED = {
+    "lines": texts,
+    "lines_any_order": texts,
+    "one_of": list_of(texts),
+    "is": either(text, whole),
+    "isnt": either(text, whole),
+    "has": either(text, texts),
+    "hasnt": either(text, texts),
+    "order": texts,
+    "count": object_of(whole),
+    "matches": text,
+    "json": anything,
+}
+CONTENTS = {"text": text, "json": anything, "hex": text, "folder": yes}
+
+SHAPES = {
+    "run": {
+        "run": texts,
+        "within": seconds,
+        "stop": either(text, number),
+        "no_space": yes,
+        "env": object_of(text),
+        **WHERE,
+    },
+    "look": {"look": thing, "name": text, **WANTED, **WHERE},
+    "keep": {"keep": new_name, "from": thing, "name": text, "part": text, **WHERE},
+    "write": {"write": text, **CONTENTS, **WHERE},
+    "remove": {"remove": text, **WHERE},
+    "protect": {"protect": text, "from": among("writing", "reading", "nothing"), **WHERE},
+    "together": {"together": some_steps, "times": rounds(MOST_TOGETHER)},
+    "repeat": {"repeat": some_steps, "times": rounds(MOST_ROUNDS)},
+}
+NEEDED = {"keep": "from", "protect": "from", "repeat": "times"}
+
+
+def kind_of(step):
+    kinds = [kind for kind in SHAPES if kind in step] if isinstance(step, dict) else []
+    if len(kinds) != 1:
+        raise Unusable(f"not a step of exactly one kind: {json.dumps(step)}")
+    return kinds[0]
+
+
+def check_step(step):
+    kind = kind_of(step)
+    shape = SHAPES[kind]
+    shown = json.dumps(step)
+    for field, value in step.items():
+        if field not in shape:
+            raise Unusable(f'"{kind}" has no field "{field}": {shown}')
+        if not shape[field](value):
+            raise Unusable(f'"{field}" can\'t be {json.dumps(value)}: {shown}')
+    if kind in NEEDED and NEEDED[kind] not in step:
+        raise Unusable(f'"{kind}" needs "{NEEDED[kind]}": {shown}')
+    if kind in ("look", "keep"):
+        looks_at = step["look"] if kind == "look" else step["from"]
+        if ("name" in step) != (looks_at == "file"):
+            raise Unusable(f'"name" goes with "file", and only with it: {shown}')
+    if kind == "look" and not WANTED.keys() & step.keys():
+        raise Unusable(f"nothing to compare with: {shown}")
+    if kind == "write" and len(CONTENTS.keys() & step.keys()) != 1:
+        raise Unusable(f"needs exactly one of {', '.join(CONTENTS)}: {shown}")
+    if kind == "together" and any(kind_of(one) != "run" for one in step["together"]):
+        raise Unusable(f'only run steps can be in "together": {shown}')
+    if kind in ("together", "repeat"):
+        check_steps(step[kind])
+
+
+def check_steps(steps):
+    if not some_steps(steps):
+        raise Unusable("there are no steps")
+    for step in steps:
+        check_step(step)
+
+
+def fill(value, words, change=str):
+    """The value with every {word} in its texts replaced."""
+
+    def replace(found):
+        name = found.group(1)
+        if name not in words:
+            raise Unusable(f"nothing is known as {{{name}}}")
+        return change(words[name])
+
+    if isinstance(value, str):
+        return re.sub(r"\{(" + NAME + r")\}", replace, value)
+    if isinstance(value, list):
+        return [fill(one, words, change) for one in value]
+    if isinstance(value, dict):
+        return {
+            fill(key, words): fill(one, words, re.escape if key in PATTERN_FIELDS else change)
+            for key, one in value.items()
+        }
+    return value
+=== END
+
+Rereading `check.py`, I found two mistakes. Steps were called by the wrong method name, so every simple step would have gone wrong. An unusable step was also reported without saying which one it was. This version of `check.py` replaces the one above; the other files stay as they are. I haven't run any of the tester, because I have no way to run commands here.
+
+=== FILE check.py
+"""Does the steps of one check, in a place on the disk that only it uses."""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from collections import namedtuple
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from pathlib import Path, PurePosixPath
+from threading import Barrier
+
+from matching import mismatch
+from shape import MOST_TOGETHER, Unusable, check_step, fill, kind_of, some_steps
+
+CHECK_SECONDS = 120
+COMMAND_SECONDS = 5
+LONGEST_COMMAND_SECONDS = 60
+
+Command = namedtuple("Command", "who words folder env within stop no_space")
+Answer = namedtuple("Answer", "words output error code")
+
+
+class Failed(Exception):
+    """The app, or what it left, isn't what the step wants."""
+
+
+def inside(folder, name):
+    path = PurePosixPath(name)
+    if path.is_absolute() or ".." in path.parts or "\0" in name:
+        raise Unusable(f"{name!r} is not a path inside the folder")
+    return folder / path
+
+
+def snapshot(folder):
+    found = {}
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            with suppress(FileNotFoundError):
+                about = entry.stat(follow_symlinks=False)
+                found[entry.name] = (about.st_ino, about.st_size, about.st_mtime_ns)
+    return found
+
+
+def kill(process):
+    # macOS answers with PermissionError when the group has only just ended.
+    with suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def wait_for_writing(process, folder, before, ends):
+    """Whether something in the folder changed while the command was running."""
+    while process.poll() is None and time.monotonic() < ends:
+        if snapshot(folder) != before:
+            return True
+        time.sleep(0)
+    return False
+
+
+def decode(data):
+    # Bytes that aren't UTF-8 survive this, so texts compare byte for byte.
+    return data.decode("utf-8", "surrogateescape")
+
+
+def encode(text):
+    return text.encode("utf-8", "surrogateescape")
+
+
+def transcript(answer):
+    words = " ".join(shlex.quote(word) for word in ("split", *answer.words))
+    return f"$ {words}\n{answer.output}{answer.error}(exit code: {answer.code})"
+
+
+class Check:
+    def __init__(self, app, word):
+        self.app = app
+        self.words = {"n": word}
+        self.base = Path(tempfile.mkdtemp(prefix="split-check-"))
+        self.ends = time.monotonic() + CHECK_SECONDS
+        self.answers = {}
+        self.protected = []
+        self.step = None
+        self.place = ""
+        self.seen = ""
+
+    def run(self, steps):
+        if not some_steps(steps):
+            raise Unusable("there are no steps")
+        for number, step in enumerate(steps, 1):
+            self.step, self.place = step, str(number)
+            check_step(step)
+        self.do_all(steps, {})
+
+    def clean(self):
+        for path in self.protected:
+            with suppress(OSError):
+                path.chmod(0o700)
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def do_all(self, steps, extra, where=""):
+        for number, step in enumerate(steps, 1):
+            self.step, self.place = step, f"{where}{number}"
+            if time.monotonic() > self.ends:
+                raise Failed(f"expected the check to be done in {CHECK_SECONDS} seconds; it wasn't")
+            try:
+                self.do(step, extra)
+            except OSError as problem:
+                raise Failed(f"expected that this can be done; instead: {problem}") from problem
+
+    def do(self, step, extra):
+        kind = kind_of(step)
+        if kind == "repeat":
+            self.repeat(step)
+        elif kind == "together":
+            self.together(step, extra)
+        else:
+            getattr(self, f"do_{kind}")(fill(step, {**extra, **self.words}))
+
+    def repeat(self, step):
+        place = self.place
+        for number in range(1, step["times"] + 1):
+            self.do_all(step["repeat"], {"i": str(number)}, f"{place}, round {number}, step ")
+
+    def together(self, step, extra):
+        rounds = [extra]
+        if "times" in step:
+            rounds = [{"i": str(number)} for number in range(1, step["times"] + 1)]
+        commands = [
+            self.prepare(fill(one, {**words, **self.words}))
+            for words in rounds
+            for one in step["together"]
+        ]
+        if len(commands) > MOST_TOGETHER:
+            raise Unusable(f"more than {MOST_TOGETHER} commands together")
+        if len({command.who for command in commands}) < len(commands):
+            raise Unusable('every command in "together" needs a "who" of its own')
+        start = Barrier(len(commands))
+        with ThreadPoolExecutor(len(commands)) as pool:
+            running = [pool.submit(self.use, command, start) for command in commands]
+        for one in running:
+            one.result()
+
+    def do_run(self, step):
+        self.use(self.prepare(step))
+
+    def folder(self, step):
+        folder = inside(self.base, step.get("in", step.get("who", "me")))
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def prepare(self, step):
+        if any("\0" in word for word in step["run"]):
+            raise Unusable("a word of a command can't have a zero byte in it")
+        stop = step.get("stop")
+        if stop is not None and stop != "writing":
+            try:
+                stop = float(stop)
+            except ValueError:
+                raise Unusable(f'"stop" is {stop!r}, not seconds or "writing"') from None
+            if not 0 <= stop <= LONGEST_COMMAND_SECONDS:
+                raise Unusable(f'"stop" has to be from 0 to {LONGEST_COMMAND_SECONDS} seconds')
+        env = {name: value for name, value in os.environ.items() if not name.startswith("GIVEN_")}
+        env.update(step.get("env", {}))
+        return Command(
+            who=step.get("who", "me"),
+            words=step["run"],
+            folder=self.folder(step),
+            env=env,
+            within=step.get("within", COMMAND_SECONDS),
+            stop=stop,
+            no_space=step.get("no_space", False),
+        )
+
+    def use(self, command, start=None):
+        if start:
+            start.wait()
+        line = [*self.app, *map(encode, command.words)]
+        if command.no_space:
+            line = ["sh", "-c", 'ulimit -f 0; exec "$@"', "sh", *line]
+        before = snapshot(command.folder) if command.stop == "writing" else None
+        process = subprocess.Popen(
+            line,
+            cwd=command.folder,
+            env=command.env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        ends = min(time.monotonic() + command.within, self.ends)
+        stopped = late = False
+        if command.stop == "writing":
+            stopped = wait_for_writing(process, command.folder, before, ends)
+            if stopped:
+                kill(process)
+        limit = max(0, ends - time.monotonic())
+        stops_first = isinstance(command.stop, float) and command.stop <= limit
+        try:
+            output, error = process.communicate(timeout=command.stop if stops_first else limit)
+        except subprocess.TimeoutExpired:
+            kill(process)
+            output, error = process.communicate()
+            stopped = stopped or stops_first
+            late = not stopped
+        killed = stopped and process.returncode == -signal.SIGKILL
+        code = "stopped" if killed else str(process.returncode)
+        answer = Answer(command.words, decode(output), decode(error), code)
+        self.answers[command.who] = answer
+        self.seen = transcript(answer)
+        if late:
+            raise Failed(
+                f"expected {shlex.quote(' '.join(['split', *command.words]))} to end "
+                f"within {command.within} seconds; it was still running"
+            )
+
+    def text_of(self, thing, step):
+        if thing == "files":
+            entries = sorted(self.folder(step).iterdir(), key=lambda path: path.name)
+            text = "".join(f"{path.name}{'/' if path.is_dir() else ''}\n" for path in entries)
+            self.seen = f"Files in the folder:\n{text}"
+        elif thing == "file":
+            path = inside(self.folder(step), step["name"])
+            if not path.exists():
+                raise Failed(f"expected a file {step['name']}; there is none")
+            text = decode(path.read_bytes())
+            self.seen = f"{step['name']}:\n{text}"
+        else:
+            who = step.get("who", "me")
+            if who not in self.answers:
+                raise Unusable(f"{who!r} hasn't used a command yet")
+            text = getattr(self.answers[who], thing)
+            self.seen = transcript(self.answers[who])
+        return text
+
+    def do_look(self, step):
+        problem = mismatch(step, self.text_of(step["look"], step))
+        if problem:
+            raise Failed(f"{step['look']}: {problem}")
+
+    def do_keep(self, step):
+        text = self.text_of(step["from"], step)
+        if "part" in step:
+            try:
+                pattern = re.compile(step["part"])
+            except re.error as problem:
+                raise Unusable(f'"part" is not a regular expression: {problem}') from None
+            if pattern.groups != 1:
+                raise Unusable('"part" needs exactly one group')
+            found = pattern.search(text)
+            if not found or found.group(1) is None:
+                raise Failed(f"expected something that fits {step['part']!r}; there was: {text!r}")
+            text = found.group(1)
+        self.words[step["keep"]] = text
+
+    def do_write(self, step):
+        path = inside(self.folder(step), step["write"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if "folder" in step:
+            path.mkdir()
+        elif "hex" in step:
+            try:
+                data = bytes.fromhex(step["hex"])
+            except ValueError:
+                raise Unusable('"hex" is not hexadecimal') from None
+            path.write_bytes(data)
+        elif "json" in step:
+            path.write_bytes(encode(json.dumps(step["json"], ensure_ascii=False)))
+        else:
+            path.write_bytes(encode(step["text"]))
+
+    def do_remove(self, step):
+        path = inside(self.folder(step), step["remove"])
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+    def do_protect(self, step):
+        path = inside(self.folder(step), step["protect"])
+        mode = path.stat().st_mode & 0o777
+        self.protected.append(path)
+        if step["from"] == "nothing":
+            path.chmod(mode | 0o600)
+            return
+        bits, access = (0o222, os.W_OK) if step["from"] == "writing" else (0o444, os.R_OK)
+        path.chmod(mode & ~bits)
+        if os.access(path, access):
+            raise RuntimeError("rights mean nothing to the user who runs the tester")
+=== END
+
+There is also a slip in the text of `steps` in `tester.json`: the first paragraph says "nine kinds", but there are eight, as its notes say. Change that word to "eight"; nothing in the code depends on it.

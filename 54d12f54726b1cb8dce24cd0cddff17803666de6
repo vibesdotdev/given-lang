@@ -1,0 +1,55 @@
+=== FILE split_app/settle.py
+"""The command `split settle`: who gives how much to whom."""
+
+from typing import Dict, List, Tuple
+
+from split_app.common import (
+    SplitError,
+    format_amount,
+    people,
+    read_payments,
+    sort_names,
+)
+
+
+def run(words: List[str]) -> List[str]:
+    if words:
+        raise SplitError("Use split settle without anything after it.")
+
+    transfers = _transfers(_balances(read_payments()))
+    if not transfers:
+        return ["Nobody owes anything."]
+    return [
+        f"{giver} gives {receiver} {format_amount(cents)}"
+        for giver, receiver, cents in transfers
+    ]
+
+
+def _balances(payments: List[dict]) -> Dict[str, int]:
+    """What each person paid minus their shares, in cents, in the order of names."""
+    everyone = people(payments)
+    balances = dict.fromkeys(everyone, 0)
+    for payment in payments:
+        balances[payment["by"]] += payment["cents"]
+        sharers = everyone if payment["for"] is None else sort_names(payment["for"])
+        share, left = divmod(payment["cents"], len(sharers))
+        for position, name in enumerate(sharers):
+            balances[name] -= share + (1 if position < left else 0)
+    return balances
+
+
+def _transfers(balances: Dict[str, int]) -> List[Tuple[str, str, int]]:
+    """The (giver, receiver, cents) that bring every balance to zero."""
+    rank = {name: position for position, name in enumerate(balances)}
+    open_balances = dict(balances)
+    transfers = []
+    while any(open_balances.values()):
+        # On a tie, min and max take the first, which is the first by name.
+        giver = min(open_balances, key=open_balances.__getitem__)
+        receiver = max(open_balances, key=open_balances.__getitem__)
+        cents = min(-open_balances[giver], open_balances[receiver])
+        open_balances[giver] += cents
+        open_balances[receiver] -= cents
+        transfers.append((giver, receiver, cents))
+    return sorted(transfers, key=lambda transfer: (rank[transfer[0]], rank[transfer[1]]))
+=== END

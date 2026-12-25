@@ -1,0 +1,80 @@
+=== FILE command_paid.py
+"""split paid: writes down that somebody paid an amount for something."""
+
+import re
+
+from trip import Refused, add_payment, euros
+
+USAGE = "Say who paid, how much and for what, like: split paid Ana 30 pizza"
+BAD_NAME = "A name can't be empty or have a comma in it."
+FOR_USAGE = (
+    "Say for whom after --for, with only commas between the names, "
+    "like: --for Ben,Cleo"
+)
+
+
+def run(words: list[str]) -> str:
+    for word in words:
+        if word.startswith("--") and not is_for(word):
+            raise Refused(f"There is no option called {word}.")
+
+    payment, for_option = split_at_for(words)
+    if len(payment) < 3:
+        raise Refused(USAGE)
+    who = tidy(payment[0])
+    what = tidy(" ".join(payment[2:]))
+    if not what:
+        raise Refused(USAGE)
+    if not who or "," in who:
+        raise Refused(BAD_NAME)
+    cents = parse_cents(payment[1])
+    for_names = parse_names(for_option) if for_option else None
+
+    add_payment(who, cents, what, for_names)
+
+    answer = f"{who} paid {euros(cents)} for {what}"
+    if for_names:
+        answer += f" ({', '.join(for_names)})"
+    return answer + "."
+
+
+def is_for(word: str) -> bool:
+    return word == "--for" or word.startswith("--for=")
+
+
+def split_at_for(words: list[str]) -> tuple[list[str], list[str]]:
+    """Gives the words before the first --for, and those from it onwards."""
+    for position, word in enumerate(words):
+        if is_for(word):
+            return words[:position], words[position:]
+    return words, []
+
+
+def tidy(text: str) -> str:
+    return " ".join(text.split())
+
+
+def parse_cents(amount: str) -> int:
+    match = re.fullmatch(r"([0-9]+)(?:\.([0-9]{1,2}))?", amount)
+    if match:
+        whole, decimals = match.groups(default="")
+        try:
+            cents = int(whole + decimals.ljust(2, "0"))
+        except ValueError:  # more digits than int() accepts
+            cents = 0
+        if cents > 0:
+            return cents
+    raise Refused(f"{amount} is not an amount.")
+
+
+def parse_names(for_option: list[str]) -> list[str]:
+    option, *given = for_option
+    if option != "--for":
+        given.insert(0, option.removeprefix("--for="))
+    if len(given) != 1 or is_for(given[0]):
+        raise Refused(FOR_USAGE)
+    names = [tidy(name) for name in given[0].split(",")]
+    if not all(names):
+        raise Refused(FOR_USAGE)
+    return list(dict.fromkeys(names))
+=== END

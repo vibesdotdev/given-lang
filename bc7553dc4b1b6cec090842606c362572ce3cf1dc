@@ -1,0 +1,334 @@
+{
+  "checks": [
+    {
+      "id": "example-paid-for-everyone",
+      "says": "split paid Ana 30 pizza answers with the payment, and split list then shows it with the sum.",
+      "from": ["paid.given:3", "paid.given:6", "list.given:3", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"], "ends": 0, "out": "Ana paid 30.00 for pizza.", "err": ""},
+        {"run": ["list"], "ends": 0, "out": "Ana 30.00 pizza\nTogether 30.00", "err": ""}
+      ]
+    },
+    {
+      "id": "example-ten-is-refused",
+      "says": "An amount written as a word is refused with the word as it was typed, and nothing is written down.",
+      "from": ["paid.given:10", "list.given:7"],
+      "steps": [
+        {"run": ["paid", "Ana", "ten", "pizza"], "ends": 1, "out": "", "err": "ten is not an amount."},
+        {"run": ["list"], "ends": 0, "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "paid-for-named-people-only",
+      "says": "With --for, the answer names the people in the order typed, and only they share the payment, not the one who paid.",
+      "from": ["paid.given:4", "paid.given:6"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Cleo,Ben"], "ends": 0, "out": "Ana paid 30.00 for pizza (Cleo, Ben).", "err": ""},
+        {"run": ["list"], "out": "Ana 30.00 pizza (Cleo, Ben)\nTogether 30.00"},
+        {"run": ["settle"], "out": "Ben gives Ana 15.00\nCleo gives Ana 15.00"}
+      ]
+    },
+    {
+      "id": "payments-are-kept-in-the-file",
+      "says": "Each payment is added at the end of split.json with who, cents, what and for, also when the same one is written down twice, and no other file is left.",
+      "from": ["main.given:4", "paid.given:3", "paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["paid", "Ben", "5.5", "taxi", "--for", "Cleo,Ana"]},
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"file": "split.json", "json": {"payments": [
+          {"who": "Ana", "cents": 3000, "what": "pizza", "for": null},
+          {"who": "Ben", "cents": 550, "what": "taxi", "for": ["Cleo", "Ana"]},
+          {"who": "Ana", "cents": 3000, "what": "pizza", "for": null}
+        ]}},
+        {"files": ["split.json"]}
+      ]
+    },
+    {
+      "id": "many-paid-at-the-same-moment",
+      "says": "When twelve payments are written down at the same moment, each gets its own answer and all of them are kept exactly once.",
+      "from": ["main.given:4", "paid.given:6"],
+      "steps": [
+        {"together": [
+          {"run": ["paid", "Ana", "1", "a"], "out": "Ana paid 1.00 for a.", "err": ""},
+          {"run": ["paid", "Ben", "2", "b"], "out": "Ben paid 2.00 for b.", "err": ""},
+          {"run": ["paid", "Cleo", "3", "c"], "out": "Cleo paid 3.00 for c.", "err": ""},
+          {"run": ["paid", "Dan", "4", "d"], "out": "Dan paid 4.00 for d.", "err": ""},
+          {"run": ["paid", "Eva", "5", "e"], "out": "Eva paid 5.00 for e.", "err": ""},
+          {"run": ["paid", "Finn", "6", "f"], "out": "Finn paid 6.00 for f.", "err": ""},
+          {"run": ["paid", "Ana", "7", "g", "--for", "Ben,Cleo"], "out": "Ana paid 7.00 for g (Ben, Cleo).", "err": ""},
+          {"run": ["paid", "Ben", "8", "h", "--for", "Ana"], "out": "Ben paid 8.00 for h (Ana).", "err": ""},
+          {"run": ["paid", "Cleo", "9", "i", "--for", "Dan,Eva"], "out": "Cleo paid 9.00 for i (Dan, Eva).", "err": ""},
+          {"run": ["paid", "Dan", "10", "j", "--for", "Finn"], "out": "Dan paid 10.00 for j (Finn).", "err": ""},
+          {"run": ["paid", "Eva", "11", "k", "--for", "Eva,Ana"], "out": "Eva paid 11.00 for k (Eva, Ana).", "err": ""},
+          {"run": ["paid", "Finn", "12", "l", "--for", "Ben"], "out": "Finn paid 12.00 for l (Ben).", "err": ""}
+        ], "out": {"line_count": 12}},
+        {"run": ["list"], "out": {
+          "lines_any_order": [
+            "Ana 1.00 a",
+            "Ben 2.00 b",
+            "Cleo 3.00 c",
+            "Dan 4.00 d",
+            "Eva 5.00 e",
+            "Finn 6.00 f",
+            "Ana 7.00 g (Ben, Cleo)",
+            "Ben 8.00 h (Ana)",
+            "Cleo 9.00 i (Dan, Eva)",
+            "Dan 10.00 j (Finn)",
+            "Eva 11.00 k (Eva, Ana)",
+            "Finn 12.00 l (Ben)",
+            "Together 78.00"
+          ],
+          "last_line": "Together 78.00"
+        }},
+        {"files": ["split.json"]}
+      ]
+    },
+    {
+      "id": "no-answer-when-not-saved",
+      "says": "When the payment can't be saved, it is not answered as written down but refused, and the payments from before stay as they were.",
+      "from": ["paid.given:6", "main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"file": "split.json", "keep": "before"},
+        {"protect": true},
+        {"run": ["paid", "Ben", "5", "taxi"], "ends": 1, "out": "", "err": "split.json can't be written, so nothing was written down."},
+        {"protect": false},
+        {"file": "split.json", "same_as": "before"},
+        {"run": ["list"], "out": "Ana 30.00 pizza\nTogether 30.00"}
+      ]
+    },
+    {
+      "id": "named-person-joins-the-trip",
+      "says": "Somebody who was only named after --for is part of the trip from then on and shares a later payment for everyone.",
+      "from": ["paid.given:7"],
+      "steps": [
+        {"run": ["paid", "Ana", "6", "taxi", "--for", "Ben"]},
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["settle"], "out": "Ben gives Ana 21.00"}
+      ]
+    },
+    {
+      "id": "payer-joins-the-trip",
+      "says": "Somebody who only paid something is part of the trip without being added beforehand, and shares the payment for everyone.",
+      "from": ["paid.given:7"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["paid", "Cleo", "3", "taxi", "--for", "Cleo"], "out": "Cleo paid 3.00 for taxi (Cleo)."},
+        {"run": ["settle"], "out": "Cleo gives Ana 15.00"}
+      ]
+    },
+    {
+      "id": "amounts-that-are-fine",
+      "says": "Amounts with no, one or two decimals are taken, 12.5 and 12.50 mean the same, and one cent is the least that is fine.",
+      "from": ["paid.given:8"],
+      "steps": [
+        {"run": ["paid", "Ana", "12", "a"], "ends": 0, "out": "Ana paid 12.00 for a.", "err": ""},
+        {"run": ["paid", "Ana", "12.5", "b"], "ends": 0, "out": "Ana paid 12.50 for b.", "err": ""},
+        {"run": ["paid", "Ana", "12.50", "c"], "ends": 0, "out": "Ana paid 12.50 for c.", "err": ""},
+        {"run": ["paid", "Ana", "0.01", "d"], "ends": 0, "out": "Ana paid 0.01 for d.", "err": ""},
+        {"file": "split.json", "json": {"payments": [
+          {"who": "Ana", "cents": 1200, "what": "a", "for": null},
+          {"who": "Ana", "cents": 1250, "what": "b", "for": null},
+          {"who": "Ana", "cents": 1250, "what": "c", "for": null},
+          {"who": "Ana", "cents": 1, "what": "d", "for": null}
+        ]}}
+      ]
+    },
+    {
+      "id": "no-cent-is-lost",
+      "says": "Amounts that floating point numbers get wrong, small and very large, are kept to the cent and shown without thousands separators.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"run": ["paid", "Ana", "4.35", "tea"], "out": "Ana paid 4.35 for tea."},
+        {"run": ["paid", "Ana", "0.29", "gum"], "out": "Ana paid 0.29 for gum."},
+        {"run": ["paid", "Ben", "90071992547409.93", "castle"], "out": "Ben paid 90071992547409.93 for castle."},
+        {"file": "split.json", "json": {"payments": [
+          {"who": "Ana", "cents": 435, "what": "tea", "for": null},
+          {"who": "Ana", "cents": 29, "what": "gum", "for": null},
+          {"who": "Ben", "cents": 9007199254740993, "what": "castle", "for": null}
+        ]}}
+      ]
+    },
+    {
+      "id": "amounts-of-zero-or-less-refused",
+      "says": "0, 0.00 and -5 are refused as typed, because an amount is more than zero, and nothing is written down.",
+      "from": ["paid.given:8", "paid.given:10"],
+      "steps": [
+        {"run": ["paid", "Ana", "0", "pizza"], "ends": 1, "out": "", "err": "0 is not an amount."},
+        {"run": ["paid", "Ana", "0.00", "pizza"], "ends": 1, "out": "", "err": "0.00 is not an amount."},
+        {"run": ["paid", "Ana", "-5", "pizza"], "ends": 1, "out": "", "err": "-5 is not an amount."},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "amounts-written-wrongly-refused",
+      "says": "12.505, 12., .5, 1e3 and 12,50 are refused exactly as typed, and the payments from before stay as they were.",
+      "from": ["paid.given:8", "paid.given:10"],
+      "steps": [
+        {"run": ["paid", "Ben", "5", "taxi"]},
+        {"file": "split.json", "keep": "before"},
+        {"run": ["paid", "Ana", "12.505", "pizza"], "ends": 1, "out": "", "err": "12.505 is not an amount."},
+        {"run": ["paid", "Ana", "12.", "pizza"], "ends": 1, "out": "", "err": "12. is not an amount."},
+        {"run": ["paid", "Ana", ".5", "pizza"], "ends": 1, "out": "", "err": ".5 is not an amount."},
+        {"run": ["paid", "Ana", "1e3", "pizza"], "ends": 1, "out": "", "err": "1e3 is not an amount."},
+        {"run": ["paid", "Ana", "12,50", "pizza"], "ends": 1, "out": "", "err": "12,50 is not an amount."},
+        {"file": "split.json", "same_as": "before"}
+      ]
+    },
+    {
+      "id": "only-plain-digits-are-an-amount",
+      "says": "Things that Python would take as a number but that are not just the digits 0 to 9 with a point are refused.",
+      "from": ["paid.given:8", "paid.given:10"],
+      "steps": [
+        {"run": ["paid", "Ana", "+5", "pizza"], "ends": 1, "out": "", "err": "+5 is not an amount."},
+        {"run": ["paid", "Ana", "1_000", "pizza"], "ends": 1, "out": "", "err": "1_000 is not an amount."},
+        {"run": ["paid", "Ana", "nan", "pizza"], "ends": 1, "out": "", "err": "nan is not an amount."},
+        {"run": ["paid", "Ana", "٣٠", "pizza"], "ends": 1, "out": "", "err": "٣٠ is not an amount."},
+        {"run": ["paid", "Ana", "5\n", "pizza"], "ends": 1, "out": ""},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "what-can-be-several-words",
+      "says": "What was paid for can be several words without quotes, joined with one space, with --for after them.",
+      "from": ["paid.given:3", "paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "and", "red", "wine"], "out": "Ana paid 30.00 for pizza and red wine.", "err": ""},
+        {"run": ["paid", "Ben", "8", "late", "taxi", "--for", "Ana,Cleo"], "out": "Ben paid 8.00 for late taxi (Ana, Cleo).", "err": ""},
+        {"run": ["list"], "out": "Ana 30.00 pizza and red wine\nBen 8.00 late taxi (Ana, Cleo)\nTogether 38.00"}
+      ]
+    },
+    {
+      "id": "for-with-equals-sign",
+      "says": "--for=Ben,Cleo means the same as --for Ben,Cleo.",
+      "from": ["paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for=Ben,Cleo"], "ends": 0, "out": "Ana paid 30.00 for pizza (Ben, Cleo).", "err": ""},
+        {"file": "split.json", "json": {"payments": [{"who": "Ana", "cents": 3000, "what": "pizza", "for": ["Ben", "Cleo"]}]}}
+      ]
+    },
+    {
+      "id": "spaces-are-tidied",
+      "says": "Spaces and line breaks at the ends of names and of what was paid for are taken off, and those in the middle become one space.",
+      "from": ["paid.given:3", "paid.given:4", "paid.given:6"],
+      "steps": [
+        {"run": ["paid", "  Ana   Maria ", "30", " big\n  pizza ", "--for", " Ben , Cleo \n Lou "], "ends": 0, "out": "Ana Maria paid 30.00 for big pizza (Ben, Cleo Lou).", "err": ""},
+        {"file": "split.json", "json": {"payments": [{"who": "Ana Maria", "cents": 3000, "what": "big pizza", "for": ["Ben", "Cleo Lou"]}]}}
+      ]
+    },
+    {
+      "id": "name-given-twice-counts-once",
+      "says": "A name given twice after --for counts once, at its first place, while a name with other capitals is another person.",
+      "from": ["paid.given:4", "paid.given:7"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Cleo,Ben,ben, Cleo"], "ends": 0, "out": "Ana paid 30.00 for pizza (Cleo, Ben, ben).", "err": ""},
+        {"file": "split.json", "json": {"payments": [{"who": "Ana", "cents": 3000, "what": "pizza", "for": ["Cleo", "Ben", "ben"]}]}}
+      ]
+    },
+    {
+      "id": "letters-with-accents",
+      "says": "Names and things with letters beyond plain English are answered and kept as typed.",
+      "from": ["paid.given:3", "paid.given:6"],
+      "steps": [
+        {"run": ["paid", "Zoë", "7.20", "crème", "brûlée", "--for", "Jürgen,Łucja"], "ends": 0, "out": "Zoë paid 7.20 for crème brûlée (Jürgen, Łucja).", "err": ""},
+        {"file": "split.json", "json": {"payments": [{"who": "Zoë", "cents": 720, "what": "crème brûlée", "for": ["Jürgen", "Łucja"]}]}}
+      ]
+    },
+    {
+      "id": "unknown-option-refused",
+      "says": "A word starting with -- that is not --for is refused by its name instead of becoming part of what was paid for.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--fro", "Ben"], "ends": 1, "out": "", "err": "There is no option called --fro."},
+        {"run": ["paid", "Ana", "30", "pizza", "--forty"], "ends": 1, "out": "", "err": "There is no option called --forty."},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "missing-words-refused",
+      "says": "When who, how much or what for is missing, or what for is empty, the error says how to write it and nothing is written down.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid"], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["paid", "Ana"], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["paid", "Ana", "30"], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["paid", "Ana", "30", "  "], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["paid", "Ana", "30", "--for", "Ben"], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "wrong-payer-name-refused",
+      "says": "A payer whose name is empty, only spaces, or has a comma in it is refused, and nothing is written down.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid", "", "30", "pizza"], "ends": 1, "out": "", "err": "A name can't be empty or have a comma in it."},
+        {"run": ["paid", "  ", "30", "pizza"], "ends": 1, "out": "", "err": "A name can't be empty or have a comma in it."},
+        {"run": ["paid", "Ana,Ben", "30", "pizza"], "ends": 1, "out": "", "err": "A name can't be empty or have a comma in it."},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "for-without-proper-names-refused",
+      "says": "--for without names, or with an empty name before, between or after commas, is refused and nothing is written down.",
+      "from": ["main.given:11", "paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for"], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["paid", "Ana", "30", "pizza", "--for", ""], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["paid", "Ana", "30", "pizza", "--for="], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben, ,Cleo"], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,"], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "words-after-the-names-refused",
+      "says": "More words after the names, or --for given twice, are refused instead of being left out silently.",
+      "from": ["main.given:11", "paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben", "Cleo"], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,", "Cleo"], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben", "--for", "Cleo"], "ends": 1, "out": "", "err": "Say for whom after --for, with only commas between the names, like: --for Ben,Cleo"},
+        {"run": ["list"], "out": "Nothing was paid yet."}
+      ]
+    },
+    {
+      "id": "first-mistake-is-named",
+      "says": "When several things are wrong at once, only one sentence is shown, in the order option, missing words, payer, amount, names after --for.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana,Ben", "--fro"], "ends": 1, "out": "", "err": "There is no option called --fro."},
+        {"run": ["paid", "Ana,Ben", "ten"], "ends": 1, "out": "", "err": "Say who paid, how much and for what, like: split paid Ana 30 pizza"},
+        {"run": ["paid", "Ana,Ben", "ten", "pizza"], "ends": 1, "out": "", "err": "A name can't be empty or have a comma in it."},
+        {"run": ["paid", "Ana", "ten", "pizza", "--for"], "ends": 1, "out": "", "err": "ten is not an amount."}
+      ]
+    },
+    {
+      "id": "damaged-file-is-left-alone",
+      "says": "When split.json is damaged, empty or has another shape, split paid refuses and leaves it byte for byte as it was.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [", "in": "broken"},
+        {"file": "split.json", "keep": "broken", "in": "broken"},
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "broken", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "broken", "in": "broken"},
+        {"write": "split.json", "text": "", "in": "empty"},
+        {"file": "split.json", "keep": "empty", "in": "empty"},
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "empty", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "empty", "in": "empty"},
+        {"write": "split.json", "text": "{\"payments\": 5}", "in": "shape"},
+        {"file": "split.json", "keep": "shape", "in": "shape"},
+        {"run": ["paid", "Ana", "30", "pizza"], "in": "shape", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "shape", "in": "shape"}
+      ]
+    }
+  ],
+  "cannot": [
+    {
+      "says": "That the answer is never written even a moment before the payment is saved, when saving goes well: the output is only seen after the command has ended.",
+      "from": ["paid.given:6"]
+    }
+  ],
+  "looks": []
+}

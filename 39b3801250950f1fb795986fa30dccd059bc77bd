@@ -1,0 +1,318 @@
+{"checks":[
+{"id":"three-commands","says":"split paid, split list and split settle each do their own work on the same payments, one command after the other.","from":["main.given:1","main.given:3","main.given:6","main.given:7","main.given:8"],"steps":[
+{"run":["paid","Ana","10","pizza","--for","Ana,Ben,Cleo"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ana paid 10.00 for pizza (Ana, Ben, Cleo)."]},
+{"look":"error","lines":[]},
+{"run":["list"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ana 10.00 pizza (Ana, Ben, Cleo)","Together 10.00"]},
+{"look":"error","lines":[]},
+{"run":["settle"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ben gives Ana 3.33","Cleo gives Ana 3.33"]},
+{"look":"error","lines":[]}
+]},
+{"id":"no-command","says":"split without a command says how to use it as an error, ends with 1 and makes no file.","from":["main.given:6","main.given:7","main.given:8","main.given:11"],"steps":[
+{"run":[]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["Use split paid, split list or split settle."]},
+{"look":"files","lines":[]}
+]},
+{"id":"unknown-command","says":"split with a command it doesn't know says which ones there are, ends with 1 and changes nothing.","from":["main.given:6","main.given:7","main.given:8","main.given:11"],"steps":[
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":0},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["pay","Ben","12","taxi"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["Use split paid, split list or split settle."]},
+{"look":"file","name":"split.json","is":"{before}"}
+]},
+{"id":"what-is-in-the-file","says":"Payments are kept completely and in order in split.json, which is the only file left in the folder.","from":["main.given:4"],"steps":[
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":0},
+{"run":["paid","Ben","12.5","taxi","home","--for","Cleo,Ana"]},
+{"look":"code","is":0},
+{"look":"files","lines":["split.json"]},
+{"look":"file","name":"split.json","json":{"app":"split","version":1,"payments":[{"by":"Ana","cents":3000,"what":"pizza","for":null},{"by":"Ben","cents":1250,"what":"taxi home","for":["Cleo","Ana"]}]}}
+]},
+{"id":"each-folder-its-own","says":"Each folder has its own payments, and those of the folder above are neither shown nor changed.","from":["main.given:4"],"steps":[
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":0},
+{"keep":"above","from":"file","name":"split.json"},
+{"run":["list"],"in":"me/day1"},
+{"look":"code","is":0},
+{"look":"output","lines":["Nothing was paid yet."]},
+{"run":["paid","Ben","12","taxi"],"in":"me/day1"},
+{"look":"code","is":0},
+{"look":"files","in":"me/day1","lines":["split.json"]},
+{"run":["list"],"in":"me/day1"},
+{"look":"output","lines":["Ben 12.00 taxi","Together 12.00"]},
+{"look":"file","name":"split.json","is":"{above}"},
+{"run":["list"]},
+{"look":"output","lines":["Ana 30.00 pizza","Together 30.00"]}
+]},
+{"id":"looking-makes-no-file","says":"Without split.json nothing was paid yet, and split list and split settle don't make the file.","from":["main.given:4"],"steps":[
+{"run":["list"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Nothing was paid yet."]},
+{"look":"error","lines":[]},
+{"look":"files","lines":[]},
+{"run":["settle"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Nobody owes anything."]},
+{"look":"error","lines":[]},
+{"look":"files","lines":[]}
+]},
+{"id":"looking-changes-no-file","says":"split list and split settle read a split.json of the right shape and leave every byte of it as it was.","from":["main.given:4"],"steps":[
+{"write":"split.json","text":"{ \"version\": 1,\n\n  \"payments\": [ {\"what\": \"pizza\", \"for\": [\"Ben\"], \"cents\": 3000, \"by\": \"Ana\"} ],\n     \"app\": \"split\" }\n\n"},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["list"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ana 30.00 pizza (Ben)","Together 30.00"]},
+{"look":"file","name":"split.json","is":"{before}"},
+{"run":["settle"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ben gives Ana 30.00"]},
+{"look":"file","name":"split.json","is":"{before}"},
+{"look":"files","lines":["split.json"]}
+]},
+{"id":"many-pay-at-once","says":"When 30 people use split paid at the same moment in one folder, every payment is kept complete and exactly once.","from":["main.given:4"],"steps":[
+{"together":[{"run":["paid","P{i}","{i}","pizza"],"who":"p{i}","in":"trip","within":60}],"times":30},
+{"repeat":[
+{"look":"code","who":"p{i}","is":0},
+{"look":"output","who":"p{i}","lines":["P{i} paid {i}.00 for pizza."]},
+{"look":"error","who":"p{i}","lines":[]}
+],"times":30},
+{"run":["list"],"in":"trip","within":20},
+{"look":"code","is":0},
+{"look":"output","count":{"\n":31},"matches":"(P[0-9]+ [0-9]+\\.00 pizza\\n)+Together 465\\.00\\n"},
+{"repeat":[{"look":"output","count":{"P{i} {i}.00 pizza\n":1}}],"times":30},
+{"look":"files","in":"trip","lines":["split.json"]}
+]},
+{"id":"same-new-name-at-once","says":"When two payments at the same moment bring in the same new name with different capitals, the spelling written first counts for both.","from":["main.given:4"],"steps":[
+{"repeat":[
+{"together":[
+{"run":["paid","ana","1","pizza"],"who":"a","in":"trip{i}","within":30},
+{"run":["paid","ANA","2","pizza"],"who":"b","in":"trip{i}","within":30}
+]},
+{"look":"code","who":"a","is":0},
+{"look":"code","who":"b","is":0},
+{"run":["list"],"in":"trip{i}","within":20},
+{"look":"code","is":0},
+{"look":"output","one_of":[["ana 1.00 pizza","ana 2.00 pizza","Together 3.00"],["ANA 2.00 pizza","ANA 1.00 pizza","Together 3.00"]]}
+],"times":12}
+]},
+{"id":"one-spelling-per-person","says":"A name that differs only in capitals or in how an accent is stored is the same person, kept in the spelling written first.","from":["main.given:4"],"steps":[
+{"run":["paid","Zo\u00eb","30","pizza","--for","BEN,ben,Cleo"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Zo\u00eb paid 30.00 for pizza (BEN, Cleo)."]},
+{"run":["paid","ZOE\u0308","5","tea","--for","cleo,Ben"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Zo\u00eb paid 5.00 for tea (Cleo, BEN)."]},
+{"look":"file","name":"split.json","json":{"app":"split","version":1,"payments":[{"by":"Zo\u00eb","cents":3000,"what":"pizza","for":["BEN","Cleo"]},{"by":"Zo\u00eb","cents":500,"what":"tea","for":["Cleo","BEN"]}]}}
+]},
+{"id":"looking-while-others-pay","says":"split list and split settle at the same moment as payments never see half a file and never miss an old payment.","from":["main.given:4"],"steps":[
+{"run":["paid","Ana","30","pizza"],"in":"trip"},
+{"look":"code","is":0},
+{"together":[
+{"run":["paid","P{i}","1","tea"],"who":"p{i}","in":"trip","within":60},
+{"run":["list"],"who":"l{i}","in":"trip","within":60},
+{"run":["settle"],"who":"s{i}","in":"trip","within":60}
+],"times":16},
+{"repeat":[
+{"look":"code","who":"p{i}","is":0},
+{"look":"code","who":"l{i}","is":0},
+{"look":"error","who":"l{i}","lines":[]},
+{"look":"output","who":"l{i}","matches":"Ana 30\\.00 pizza\\n(P[0-9]+ 1\\.00 tea\\n)*Together [0-9]+\\.00\\n"},
+{"look":"code","who":"s{i}","is":0},
+{"look":"error","who":"s{i}","lines":[]},
+{"look":"output","who":"s{i}","matches":"(Nobody owes anything\\.\\n|([^ \\n]+ gives [^ \\n]+ [0-9]+\\.[0-9]{2}\\n)+)"}
+],"times":16}
+]},
+{"id":"killed-at-any-moment","says":"When split paid is killed at any moment, all the old payments are still there and the new one is there completely or not at all.","from":["main.given:4"],"steps":[
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":0},
+{"run":["list"]},
+{"keep":"old","from":"output","part":"((?:.*\\n)*)Together"},
+{"repeat":[
+{"run":["paid","Ben","12","taxi"],"stop":"0.0{i}","within":20},
+{"run":["list"],"within":20},
+{"look":"code","is":0},
+{"look":"error","lines":[]},
+{"look":"output","matches":"{old}(Ben 12\\.00 taxi\\n)?Together [0-9]+\\.00\\n"},
+{"keep":"old","from":"output","part":"((?:.*\\n)*)Together"}
+],"times":99}
+]},
+{"id":"killed-doesnt-block","says":"What a split paid that was killed while writing leaves behind doesn't keep later payments from being written down.","from":["main.given:4"],"steps":[
+{"repeat":[
+{"run":["paid","Ana","30","pizza"],"in":"t{i}"},
+{"look":"code","is":0},
+{"run":["paid","Ben","12","taxi"],"in":"t{i}","stop":"writing","within":20}
+],"times":10},
+{"together":[{"run":["paid","Cleo","5","tea"],"who":"c{i}","in":"t{i}","within":60}],"times":10},
+{"repeat":[
+{"look":"code","who":"c{i}","is":0},
+{"look":"output","who":"c{i}","lines":["Cleo paid 5.00 for tea."]},
+{"run":["list"],"in":"t{i}","within":20},
+{"look":"code","is":0},
+{"look":"output","one_of":[["Ana 30.00 pizza","Cleo 5.00 tea","Together 35.00"],["Ana 30.00 pizza","Ben 12.00 taxi","Cleo 5.00 tea","Together 47.00"]]}
+],"times":10}
+]},
+{"id":"file-not-json","says":"When split.json isn't JSON, every command says that it can't be read, ends with 1 and leaves it as it was.","from":["main.given:12","main.given:11"],"steps":[
+{"write":"split.json","text":"hello, my own notes\n"},
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["list"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["settle"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"hello, my own notes\n"},
+{"look":"files","lines":["split.json"]}
+]},
+{"id":"file-empty","says":"An empty split.json isn't taken for no payments: every command says that it can't be read, and it stays empty.","from":["main.given:12"],"steps":[
+{"write":"split.json","text":""},
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["list"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["settle"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":""}
+]},
+{"id":"file-not-utf8","says":"When split.json holds bytes that aren't UTF-8, the plain sentence is said instead of a traceback, and the file stays.","from":["main.given:12","main.given:11"],"steps":[
+{"write":"split.json","hex":"ff fe 00 80"},
+{"run":["list"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"files","lines":["split.json"]}
+]},
+{"id":"file-of-another-app","says":"A split.json that is JSON but made by another app is refused by every command and stays byte for byte.","from":["main.given:12"],"steps":[
+{"write":"split.json","text":"{\"app\": \"other\", \"version\": 1, \"payments\": []}\n"},
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["list"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"run":["settle"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"{\"app\": \"other\", \"version\": 1, \"payments\": []}\n"},
+{"write":"split.json","text":"[]"},
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"[]"},
+{"write":"split.json","text":"{\"app\": \"split\", \"version\": 2, \"payments\": []}"},
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"{\"app\": \"split\", \"version\": 2, \"payments\": []}"}
+]},
+{"id":"file-with-wrong-payment","says":"A split.json with a payment of another shape than the app writes is refused and stays byte for byte.","from":["main.given:12"],"steps":[
+{"write":"split.json","text":"{\"app\": \"split\", \"version\": 1, \"payments\": [{\"by\": \"Ana\", \"cents\": \"3000\", \"what\": \"pizza\", \"for\": null}]}"},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["paid","Ben","12","taxi"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"{before}"},
+{"write":"split.json","text":"{\"app\": \"split\", \"version\": 1, \"payments\": [{\"by\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\"}]}"},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["paid","Ben","12","taxi"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"{before}"},
+{"write":"split.json","text":"{\"app\": \"split\", \"version\": 1, \"payments\": [{\"by\": \"Ana\", \"cents\": 0, \"what\": \"pizza\", \"for\": null}]}"},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["paid","Ben","12","taxi"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"{before}"},
+{"write":"split.json","text":"{\"app\": \"split\", \"version\": 1, \"payments\": [{\"by\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": []}]}"},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["settle"]},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be read, so nothing was changed."]},
+{"look":"file","name":"split.json","is":"{before}"}
+]},
+{"id":"cant-write-keeps-old","says":"When split.json can't be written, the error says so, the command ends with 1, the old payments stay and nothing else is left in the folder.","from":["main.given:4","main.given:11"],"steps":[
+{"run":["paid","Ana","30","pizza"]},
+{"look":"code","is":0},
+{"keep":"before","from":"file","name":"split.json"},
+{"run":["paid","Ben","12","taxi"],"no_space":true},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be written, so nothing was written down."]},
+{"look":"file","name":"split.json","is":"{before}"},
+{"look":"files","lines":["split.json"]}
+]},
+{"id":"cant-write-the-first","says":"When the very first payment can't be written, no file is left behind, and the next payment works again.","from":["main.given:4","main.given:11"],"steps":[
+{"run":["paid","Ana","30","pizza"],"no_space":true},
+{"look":"code","is":1},
+{"look":"output","lines":[]},
+{"look":"error","lines":["split.json can't be written, so nothing was written down."]},
+{"look":"files","lines":[]},
+{"run":["paid","Ben","12","taxi"],"within":30},
+{"look":"code","is":0},
+{"run":["list"]},
+{"look":"output","lines":["Ben 12.00 taxi","Together 12.00"]}
+]},
+{"id":"exact-cents","says":"Very large and very small amounts are kept, added up and shown to the exact cent, with a point and two decimals only.","from":["main.given:10"],"steps":[
+{"run":["paid","Ana","90071992547409.93","boat","--for","Ben"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ana paid 90071992547409.93 for boat (Ben)."]},
+{"run":["paid","Ana","0.05","gum","--for","Ben"]},
+{"look":"code","is":0},
+{"look":"output","lines":["Ana paid 0.05 for gum (Ben)."]},
+{"look":"file","name":"split.json","json":{"app":"split","version":1,"payments":[{"by":"Ana","cents":9007199254740993,"what":"boat","for":["Ben"]},{"by":"Ana","cents":5,"what":"gum","for":["Ben"]}]}},
+{"run":["list"]},
+{"look":"output","lines":["Ana 90071992547409.93 boat (Ben)","Ana 0.05 gum (Ben)","Together 90071992547409.98"]},
+{"run":["settle"]},
+{"look":"output","lines":["Ben gives Ana 90071992547409.98"]}
+]},
+{"id":"answers-in-utf8","says":"Names and words with other letters are shown right, also when the terminal's Python is set to another encoding.","from":["main.given:3","main.given:11"],"steps":[
+{"run":["paid","Zo\u00eb","3","\u5bff\u53f8"],"env":{"PYTHONIOENCODING":"latin-1"}},
+{"look":"code","is":0},
+{"look":"output","lines":["Zo\u00eb paid 3.00 for \u5bff\u53f8."]},
+{"look":"error","lines":[]},
+{"run":["list"],"env":{"PYTHONIOENCODING":"latin-1"}},
+{"look":"code","is":0},
+{"look":"output","lines":["Zo\u00eb 3.00 \u5bff\u53f8","Together 3.00"]},
+{"look":"error","lines":[]}
+]}
+],
+"cannot":[
+{"says":"That the app is written only in Python and needs no package besides Python itself: from outside you can't see what is installed on the computer it runs on.","from":["main.given:3"]},
+{"says":"That nothing is written outside the current folder, for instance next to the program: only the users' own folders can be looked at.","from":["main.given:4"]},
+{"says":"That a payment survives a power cut or a crash of the whole computer, and that every single instant of writing is safe: a command can only be killed at roughly chosen moments.","from":["main.given:4"]},
+{"says":"That really every other failure is said in one plain sentence without a traceback: failures nobody has thought of can't be brought about on purpose.","from":["main.given:11"]}
+]}
