@@ -13,7 +13,7 @@ for l in sys.stdin:
     v = json.loads(l); m, p = v["method"], v["params"]
     if m == "initialize":
         assert not p["clientCapabilities"]["terminal"]
-        out({"id": v["id"], "result": {"protocolVersion": 1, "agentCapabilities": {}}})
+        out({"id": v["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"promptCapabilities": {"image": True}}}})
     elif m == "session/new":
         assert os.path.isabs(p["cwd"]) and os.listdir(p["cwd"]) == [] and os.path.samefile(p["cwd"], os.getcwd())
         if os.environ.get("TRY_SIGNED_OUT"): out({"id": v["id"], "error": {"code": -32000, "message": "Authentication required."}}); continue
@@ -28,7 +28,10 @@ for l in sys.stdin:
         assert no["result"]["outcome"] == {"outcome": "selected", "optionId": "n"}, no
         assert "error" in ask("fs/read_text_file", {"sessionId": "s1", "path": "/etc/passwd"})
         with open(os.environ["TRY_MODELS"], "a") as f: f.write(model + "\n")
-        said = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai.py")], input=p["prompt"][0]["text"], capture_output=True, text=True).stdout
+        for b in p["prompt"][1:]: assert (b["type"], b["mimeType"], b["data"]) == ("image", "image/png", "iVBORw0="), b
+        if len(p["prompt"]) > 1:
+            with open(os.environ["TRY_MODELS"] + ".seen", "a") as f: f.write("a picture\n")
+        said = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai.py")], input=p["prompt"][0]["text"] + "".join("\nPICTURE" for b in p["prompt"][1:]), capture_output=True, text=True).stdout
         update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "I'll look. {"}})
         update({"sessionUpdate": "tool_call", "toolCallId": "2", "title": "looks"})
         for i in range(0, len(said), 700): update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": said[i:i + 700]}})

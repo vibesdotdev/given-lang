@@ -13,7 +13,7 @@ namespace given
 //   .given/from/…            what the spec, the layout, the tester, and the code and checks of each piece were made from
 //   .given/failed/x          with which marks each check of x was seen to fail on an app that does nothing
 
-struct State { root: str, spec: std.json.Value, plan: Plan, tester: Tester, checks: Vec<std.json.Value>, cannot: Vec<std.json.Value>, files: Vec<Source>, wrote: Map<str, str>, from: Map<str, str>, failed: Map<str, str>, wanted: Vec<str> = [], unsteady: Vec<str> = [] }
+struct State { root: str, spec: std.json.Value, plan: Plan, tester: Tester, checks: Vec<std.json.Value>, cannot: Vec<std.json.Value>, files: Vec<Source>, wrote: Map<str, str>, from: Map<str, str>, failed: Map<str, str>, wanted: Vec<str> = [], unsteady: Vec<str> = [], links: Vec<Linked> = [] }
 
 const NOT_IN_GIT: str = "answers tried nothing secret allowed clarified set-up tester-set-up checking running by held held.err took ports program kept wanted asking not-checked.txt"
 

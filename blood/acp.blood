@@ -65,13 +65,19 @@ priv fn Talk.answer(mut t: Talk, mut c: std.sys.IoChild) -> std.json.Value fails
 /// An agent can say something, do something, and say more. The answer is one of those parts, and "I'll have a look" is shorter.
 priv fn Talk.next_part(mut t: Talk) { if t.said.len() > t.best.len() { t.best = t.said.clone() }; t.said = "" }
 /// The whole talk, from hello to the answer.
-priv fn Talk.whole(mut t: Talk, question: str, model: str, cwd: str, mut c: std.sys.IoChild) -> str fails { Stopped, std.sys.IoError } {
+priv fn Talk.whole(mut t: Talk, question: str, model: str, pictures: Vec<str>, cwd: str, mut c: std.sys.IoChild) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     t.send("initialize", "{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false},\"clientInfo\":{\"name\":\"given\",\"version\":\"0.1.0\"}}", mut c)?
     let hello = t.answer(mut c)?
     if text(hello, "protocolVersion") != "1" { fail Stopped { why: "The agent speaks version ${text(hello, "protocolVersion")} of the protocol, and Given speaks version 1." } }
     t.send("session/new", "{\"cwd\":${quoted(cwd)},\"mcpServers\":[]}", mut c)?
     let made = t.answer(mut c)?
     let session = quoted(text(made, "sessionId"))
+    let blocks = "{\"type\":\"text\",\"text\":${quoted("$question${if pictures.is_empty() { "" } else if can_see(hello) { "\n\nYou get these pictures with the question, in this order:\n${names_of(pictures)}" } else { "\n\n$CANT_SEE\n${names_of(pictures)}" }}\n\n$ONLY_WORDS")}}"
+    if can_see(hello) { for i in 0..pictures.len() / 2 {
+        let bytes = std.sys.Fs.read(pictures[2 * i + 1])?
+        let e = ending(pictures[2 * i + 1])
+        blocks.push(",{\"type\":\"image\",\"mimeType\":\"image/${if e == "jpg" { "jpeg" } else { e }}\",\"data\":\"${in_base64(bytes)}\"}")
+    } }
     if !model.is_empty() {
         let option = model_option(made, model)?
         t.send("session/set_config_option", "{\"sessionId\":$session,\"configId\":${quoted(option)},\"value\":${quoted(model)}}", mut c)?
@@ -79,12 +85,19 @@ priv fn Talk.whole(mut t: Talk, question: str, model: str, cwd: str, mut c: std.
     }
     t.said = ""
     t.best = ""
-    t.send("session/prompt", "{\"sessionId\":$session,\"prompt\":[{\"type\":\"text\",\"text\":${quoted("$question\n\n$ONLY_WORDS")}}]}", mut c)?
+    t.send("session/prompt", "{\"sessionId\":$session,\"prompt\":[$blocks]}", mut c)?
     let why = text(t.answer(mut c)?, "stopReason")
     if why != "end_turn" { fail Stopped { why: "The agent stopped before the end of its answer: $why" } }
     t.next_part()
     t.best.clone()
 }
+priv fn in_base64(bytes: [u8]) -> str {
+    let out: Vec<u8> = Vec.filled(std.enc.base64_encoded_len(bytes.len(), std.enc.Base64.Standard), 0)
+    let n = std.enc.base64_encode_into(bytes, std.enc.Base64.Standard, mut out)
+    std.text.from_utf8_lossy(out.slice(0, n))
+}
+priv fn can_see(hello: std.json.Value) -> bool { if at(hello, "agentCapabilities") is .Some(a) { if at(a, "promptCapabilities") is .Some(p) { return text(p, "image") == "true" } }; false }
+priv fn names_of(pictures: Vec<str>) -> str { let out: Vec<str> = []; for i in 0..pictures.len() / 2 { out.push(pictures[2 * i].clone()) }; std.text.join(out, "\n") }
 /// Where a model is chosen in this session. The choices can be in groups.
 priv fn model_option(made: std.json.Value, model: str) -> str fails { Stopped } {
     for o in list(made, "configOptions") {
@@ -97,8 +110,8 @@ priv fn model_option(made: std.json.Value, model: str) -> str fails { Stopped } 
     fail Stopped { why: "This agent doesn't let anybody choose a model, so take \"model\" out of the settings." }
 }
 
-/// Reads a question, and writes what the agent answers.
-fn answer_over_acp(command: str, model: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+/// `pictures`: the name and the path of each. Reads a question, and writes what the agent answers.
+fn answer_over_acp(command: str, model: str, pictures: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     let b = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut b)? > 0 {}
     let question = std.text.from_utf8_lossy(b.view_of())
@@ -108,7 +121,7 @@ fn answer_over_acp(command: str, model: str) needs { std.sys.Env, std.sys.Fs, st
     let said = try {
         let child = std.sys.spawn_io(shell(command, cwd, .None, 1800), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
         let t = Talk {}
-        let got = try { t.whole(question, model, cwd, mut child)? } catch { e => { std.sys.IoChild.abort(move child); fail e } }
+        let got = try { t.whole(question, model, pictures, cwd, mut child)? } catch { e => { std.sys.IoChild.abort(move child); fail e } }
         std.sys.IoChild.abort(move child)
         got
     } catch { e => { try { std.sys.Fs.remove_tree(cwd)? } catch { std.sys.IoError { .. } => {} }; fail e } }
@@ -121,3 +134,4 @@ test "the model is looked for where the agent says it is chosen" {
     let why = try { model_option(made, "huge")? } catch { Stopped { why: w } => w }
     assert why.contains("small, big")
 }
+test "a picture is written the way the protocol wants it" { assert in_base64([137, 80, 78, 71, 13]) == "iVBORw0=" }

@@ -196,6 +196,28 @@ sed -i.x '/^model/d' "$mine"; (export TRY_SIGNED_OUT=1; run 1 change --yes somet
 step "an agent that speaks ACP can be the AI, and gets no files and no terminal"
 export GIVEN_AI="python3 '$ai'"
 
+# Other things that a Given file links to.
+cp hello.given hello.was; cp main.given main.was; rm -rf .given checks given.spec.json out; mkdir brand
+printf '\211PNG\r' > logo.png; echo 'blue' > brand/colours.txt; echo 'KEY=geheim-1234-geheim' > .env
+printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
+printf 'It looks like ./logo.png and ./brand/, not like ./gone.png. See ./.env.\n' >> main.given
+printf '[ai.a]\ncommand = "%s"\npictures = "--look {}"\n[roles]\ndefault = "a"\n' "python3 '$ai'" > "$mine"; unset GIVEN_AI
+run 0 build --yes; said "says ./gone.png, and there is no such file"; said ".env looks like a secret"; said "and 2 files that they link to"
+grep -q 'linked brand/colours.txt,logo.png looking at logo.png' "$TRY_LOG" || no "the AI didn't get to see what is linked"
+grep -rq geheim .given given.spec.json && no "a secret is in what was asked"
+cmp -s logo.png out/logo.png || no "the picture isn't in the app"; run 0 check --yes
+step "what is linked gets to the AI, a picture as well, and what the app needs of it is copied"
+printf '\211PNG2' > logo.png; run 1 check --yes; said "before you changed logo.png"; run 0 build --yes; cmp -s logo.png out/logo.png || no "the new picture isn't in the app"
+grep -q '^code hello' "$TRY_LOG" && no "a piece was written again that has nothing to do with it"
+echo mine > out/logo.png; echo 'red' > brand/colours.txt; run 0 build --yes; said "You changed out/logo.png by hand"; [ "$(cat out/logo.png)" = mine ] || no "it wrote over a file by hand"
+run 0 build --yes; asked ""
+step "when it changes, only what rests on it is made again"
+sed -i.x '/^pictures/d' "$mine"; echo '- And more.' >> main.given; run 0 build --yes; said "can't look at pictures, so logo.png won't count"; grep -q ' blind' "$TRY_LOG" || no "the AI wasn't told that it can't see"
+step "an AI that can't see a picture is told so, and so is the person"
+printf '\211PNG\r' > logo.png; printf "[ai.agent]\nacp = 'python3 \"%s\"'\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; run 0 build --yes; grep -q 'a picture' "$at/models.seen" || no "the agent got no picture"
+step "an agent gets pictures over ACP"
+rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; export GIVEN_AI="python3 '$ai'"
+
 # Questions and stops before a build, for whoever turned them on.
 fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
 cat > answer.py <<'PY'

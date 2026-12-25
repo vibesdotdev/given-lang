@@ -26,12 +26,12 @@ fn ask_them(asks: Vec<(str, str, Vec<str>)>) -> Option<Vec<Answered>> needs { st
 fn as_change(all: Vec<Answered>) -> str { std.text.join(all.map { a => "${if a.at.is_empty() { "" } else { "About ${a.at}: " }}\"${a.question}\" The answer is: ${a.answer}" }, "\n") }
 
 /// True when the files may be built. False when the person didn't want what their answers would become.
-fn clarify(root: str, how: How, was: Vec<Source>, mut ai: Ai) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+fn clarify(root: str, how: How, was: Vec<Source>, links: Vec<Linked>, mut ai: Ai) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let files = read_all(root, "main.given")?
     let kept = json_in(std.sys.Fs.read_text("$root/.given/clarified") ?? "") ?? .Null
-    if text(kept, "for") == words_of(files) { return true }
+    if text(kept, "for") == words_of(files, links) { return true }
     let before: Vec<str> = list(kept, "said").map { x => encoded(x) }
-    let q = Question { to: "what to ask you", role: "spec", system: SPEC_SYSTEM.clone(), asks: "$CLARIFY_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}" }
+    let q = Question { to: "what to ask you", role: "spec", system: SPEC_SYSTEM.clone(), asks: "$CLARIFY_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}${shown_to_ai(links)}", pictures: pictures_in(root, links)? }
     if !was.is_empty() { q.asks.push("\n\nIt was built before, when these files said this. Ask only about what is different since then:\n${std.text.join(was.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}") }
     if !before.is_empty() { q.asks.push("\n\nThis was asked before, so don't ask it again. Where the answer is empty, they leave it to you:\n${std.text.join(before, "\n")}") }
     tell("Looking for what only you can decide.")
@@ -44,7 +44,7 @@ fn clarify(root: str, how: How, was: Vec<Source>, mut ai: Ai) -> bool needs { st
         if !real.is_empty() && !change_with(root, as_change(real), "", how, mut ai)? { return false }
         for a in said { before.push("{\"question\":${quoted(a.question)},\"answer\":${quoted(a.answer)}}") }
     }
-    std.sys.write_text("$root/.given/clarified", "{\"for\":${quoted(words_of(read_all(root, "main.given")?))},\"said\":[${std.text.join(before, ",")}]}")?
+    std.sys.write_text("$root/.given/clarified", "{\"for\":${quoted(words_of(read_all(root, "main.given")?, links))},\"said\":[${std.text.join(before, ",")}]}")?
     true
 }
 

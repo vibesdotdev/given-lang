@@ -33,6 +33,7 @@ Answer with these files:
   "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
   "opens": "the name of the place that a person starts with, or empty",
   "chosen": ["something that you chose and the author might have wanted otherwise, in a few plain words"],
+  "copies": [{ "from": "path of a linked file, as the spec has it", "to": "where the app has it" }],
   "good_to_know": ["what a person has to know to use it on this computer for real, such as which file their own settings go in, with its full path; variables such as $GIVEN_DATA can be in it. Often nothing"],
   "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
 }
@@ -58,16 +59,17 @@ Rules:
 - Each file has one owner: a piece in "owns", or you. A piece that has no code of its own, such as a file that only links others, has no files. The code of a group, such as what every endpoint shares, is yours to write.
 - Your files may import from the files of pieces, by exactly what you say is in them. Say it so precisely that whoever writes the one and whoever uses it can't disagree: names, parameters, types, what is returned, what happens when it fails.
 - The way it looks is set once, in your styles: colours, type, spacing, and the classes or components that pieces use. Say in "has" which of them a piece should use.
+- A linked file that the app itself needs as it is, such as a logo, a font, a style sheet or code of the author's own, is under "copies". It is copied there before anything runs, and again when the author changes it. So nobody writes it out, and nobody owns it. Leave "copies" out when there is nothing to copy, and don't copy what only shows how something should be.
 - Where the spec leaves the choice, pieces live in folders that a newcomer would expect."##
 
-fn plan_question(spec: std.json.Value, here: str, was: str) -> Question {
-    Question { to: "the layout of the project", role: "layout", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$was" }
+fn plan_question(root: str, spec: std.json.Value, links: Vec<Linked>, here: str, was: str) -> Question needs { std.sys.Fs } fails { std.sys.IoError } {
+    Question { to: "the layout of the project", role: "layout", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}${shown_to_ai(links)}$was", pictures: pictures_in(root, links)? }
 }
 
 pub struct Plan { v: std.json.Value, shared: Vec<Source> }
 
 fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
-    let out: Vec<str> = []
+    let out = wrong_with_copies(p.v, spec)
     let ids = list(spec, "pieces").map { x => text(x, "id") }
     let named = list(p.v, "places").map { x => text(x, "name") }
     let asked = if at(spec, "runs") is .Some(x) { list(x, "code").len() } else { 0 }
@@ -86,6 +88,7 @@ fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
     }
     if !text(p.v, "opens").is_empty() && !named.contains(text(p.v, "opens")) { out.push("\"opens\" is \"${text(p.v, "opens")}\", which is no place.") }
     let taken: Vec<str> = p.shared.map { f => f.path.clone() }
+    for c in list(p.v, "copies") { if taken.contains(text(c, "to")) { out.push("${text(c, "to")} is there twice. Each file has one owner, and what is copied has none.") }; taken.push(text(c, "to")) }
     for f in p.shared { if !safe_path(f.path) { out.push("${f.path} is no path inside the project.") } }
     for o in list(p.v, "owns") {
         let id = text(o, "piece")
@@ -130,7 +133,7 @@ fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut
 }
 
 /// The question for each piece that has code. `now`: the code it has, when that has to change. `theirs`: it was there first.
-fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>, theirs: bool) -> Vec<(str, Question)> {
+fn piece_questions(root: str, spec: std.json.Value, links: Vec<Linked>, plan: Plan, now: Vec<Source>, theirs: bool) -> Vec<(str, Question)> needs { std.sys.Fs } fails { std.sys.IoError } {
     let shown = std.text.join(plan.shared.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
     // The same for every piece and first, so that an AI only has to read it once.
     let same = "Below is the spec of an app, and how its project is laid out. You write one piece of it. Others write the other pieces at this moment, from the same spec and layout, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.\n\n$FILES_HOW\n\nThe spec:\n${encoded(spec)}\n\nThe layout:\n${encoded(plan.v)}\n\nThe files that are already written:\n$shown=== END\n\n"
@@ -141,7 +144,7 @@ fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>, theirs: b
         if paths.is_empty() { continue }
         let old = std.text.join(now.filter { f => paths.contains(f.path) }.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
         let before = if old.is_empty() { "" } else { "\n\nThis is what is there now. Change what has to change, and leave the rest as it is${if theirs { ", to the letter. It is a person's code, who reads your change line by line. Change only the lines without which it wouldn't do what the spec says, and nothing that you would only have done otherwise or more safely. A file that does its part already is written out as it is" } else { "" }}:\n$old=== END" }
-        out.push((id.clone(), Question { to: id.clone(), role: "code", system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.$before" }))
+        out.push((id.clone(), Question { to: id.clone(), role: "code", system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.${shown_to_ai(linked_for(spec, id, links))}$before", pictures: pictures_in(root, linked_for(spec, id, links))? }))
     }
     out
 }

@@ -1,0 +1,139 @@
+namespace given
+
+// Whatever else a Given file links to: a sketch, a style sheet, an example, a folder with code of one's own. Those who build see
+// what is in it, as far as their AI can. And what the app needs from it, such as a logo, is copied and never typed over by an AI.
+
+/// `kind`: text, picture, or other, which is anything that an AI can't read. `mark` is different when the file is.
+struct Linked { path: str, kind: str, text: str, mark: str }
+/// `notes`: what the person should know, such as a file that isn't there.
+struct Links { all: Vec<Linked>, notes: Vec<str> }
+
+/// "./sketch.png" and "../brand/" in this file, as paths from the folder of main.given. What isn't there may only be an example.
+priv fn other_links_in(s: Source) -> Vec<str> {
+    let out: Vec<str> = []
+    let b = std.bytes.of_str(s.text)
+    let i: u64 = 0
+    while i < b.len() {
+        if !in_path(b[i]) { i += 1; continue }
+        let from = i
+        while i < b.len() && in_path(b[i]) { i += 1 }
+        let said = cut(s.text, from, i)
+        while said.ends_with(".") { said = cut(said, 0, said.len() - 1) }
+        if !said.starts_with("./") && !said.starts_with("../") || said.ends_with(".given") { continue }
+        let p = std.path.normalize(std.path.join(folder(s.path), said))
+        if p != "." && !out.contains(p) { out.push(p) }
+    }
+    out
+}
+const PICTURES: str = "png jpg jpeg gif webp"
+fn ending(path: str) -> str { let i = std.text.rfind(path, ".") ?? { return "" }; let e = std.text.ascii_lower_str(cut(path, i + 1, path.len())); if e.contains("/") { "" } else { e } }
+priv fn is_picture(path: str) -> bool { !ending(path).is_empty() && among(ending(path), PICTURES) }
+
+/// Everything that these files link to and that isn't Given.
+fn links_of(root: str, files: Vec<Source>) -> Links needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let out = Links { all: [], notes: [] }
+    let theirs = is_theirs(root)
+    let here: Vec<str> = []
+    let length: u64 = 0
+    for f in files { for p in other_links_in(f) {
+        if p.starts_with("..") { out.notes.push("${f.path} links to $p, which is outside this folder, so nobody gets to see it."); continue }
+        if p == "out" || p.starts_with("out/") || p == "checks" || is_givens("$p/") || is_givens(p) { continue }
+        let paths: Vec<str> = [p.clone()]
+        let at = std.sys.Fs.stat("$root/$p") ?? { if !ending(p).is_empty() { out.notes.push("${f.path} says ./$p, and there is no such file.") }; continue }
+        if at.kind == .Dir {
+            if here.is_empty() { here = paths_here(root)? }
+            paths = here.filter { x => x.starts_with("$p/") }
+            if paths.len() > 100 { fail Stopped { why: "${f.path} links to the folder $p, with ${paths.len()} files in it. That is too much for an AI to look at, so link to the files that matter." } }
+        }
+        for x in paths {
+            if (out.all.any { l => l.path == x }) { continue }
+            let bytes = std.sys.Fs.read("$root/$x")?
+            let l = Linked { path: x.clone(), kind: "other", text: "", mark: hash_of_bytes(bytes) }
+            if is_picture(x) { l.kind = "picture"; if bytes.len() > 5000000 { out.notes.push("$x is a picture of ${bytes.len() / 1000000} MB. Most AIs take none above 5.") } }
+            // The code of an app that is there already gets to the AI in another way.
+            else if theirs { continue }
+            else { match may_read(root, x) {
+                .Yes { text, hidden } => { l.kind = "text"; l.text = text; length += l.text.len(); if !hidden.is_empty() { out.notes.push("$x has ${counted(hidden.len(), "line")} that ${if hidden.len() == 1 { "looks" } else { "look" }} like a secret. No AI gets to see ${if hidden.len() == 1 { "it" } else { "them" }}.") } }
+                .No { why } => if why == SECRET { out.notes.push("$x looks like a secret, so no AI gets to see it."); continue }
+            } }
+            out.all.push(l)
+        }
+    } }
+    if length > 200000 { fail Stopped { why: "Your files link to ${length / 1000} KB of text. That is too much for an AI to look at, so link to the files that matter." } }
+    out
+}
+
+/// For an AI: what is linked, with the text of it.
+fn shown_to_ai(all: Vec<Linked>) -> str {
+    if all.is_empty() { return "" }
+    let out = "\n\nThe Given files link to these. They are the author's own, so what is in them counts like what the files say:\n"
+    for l in all { out.push(if l.kind == "text" { "LINKED ${l.path}\n${l.text}\nEND OF ${l.path}\n" } else if l.kind == "picture" { "LINKED ${l.path}, a picture\n" } else { "LINKED ${l.path}, a file that isn't text\n" }) }
+    out
+}
+fn pictures_in(root: str, all: Vec<Linked>) -> Vec<Picture> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let whole = std.sys.Fs.resolve(root)?
+    all.filter { l => l.kind == "picture" }.map { l => Picture { name: l.path.clone(), at: "$whole/${l.path}", mark: l.mark.clone() } }
+}
+/// The ones that this piece has to know, by what the spec says.
+fn linked_for(spec: std.json.Value, id: str, all: Vec<Linked>) -> Vec<Linked> { let mine: Vec<str> = []; for p in list(spec, "pieces") { if text(p, "id") == id { mine = texts(p, "linked") } }; all.filter { l => mine.contains(l.path) } }
+
+/// The spec with what is linked in it, so that something else follows when one of those files changes.
+fn with_links(spec: std.json.Value, all: Vec<Linked>) -> std.json.Value {
+    let kept: Vec<str> = []
+    if spec is .Object { keys, values } { for i in 0..keys.len() { if keys[i] != "linked" { kept.push("${quoted(keys[i])}:${encoded(values[i])}") } } }
+    if !all.is_empty() { kept.push("\"linked\":[${std.text.join(all.map { l => "{\"path\":${quoted(l.path)},\"kind\":${quoted(l.kind)},\"mark\":${quoted(l.mark)}}" }, ",")}]") }
+    json_in("{${std.text.join(kept, ",")}}") ?? spec.clone()
+}
+/// The marks of these files, for whatever rests on them.
+fn marks_in(spec: std.json.Value, only: Option<Vec<str>>) -> str {
+    let out = ""
+    for l in list(spec, "linked") { if only is .Some(some) { if !some.contains(text(l, "path")) { continue } }; out.push(" ${text(l, "path")} ${text(l, "mark")}") }
+    out
+}
+fn wrong_with_links(spec: std.json.Value, all: Vec<Linked>) -> Vec<str> {
+    let out: Vec<str> = []
+    let used: Vec<str> = []
+    for p in list(spec, "pieces") { for x in texts(p, "linked") { used.push(x.clone()); if !(all.any { l => l.path == x }) { out.push("${text(p, "id")} has \"$x\" under \"linked\", and that is no file that is linked.") } } }
+    for l in all { if !used.contains(l.path) { out.push("No piece has ${l.path} under \"linked\", and the files link to it.") } }
+    out
+}
+/// What the layout says about copying.
+fn wrong_with_copies(plan: std.json.Value, spec: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    for c in list(plan, "copies") {
+        if !(list(spec, "linked").any { l => text(l, "path") == text(c, "from") }) { out.push("\"copies\" has \"${text(c, "from")}\", which is no linked file.") }
+        if !safe_path(text(c, "to")) { out.push("\"${text(c, "to")}\" in \"copies\" is no path inside the project.") }
+    }
+    out
+}
+fn is_copy(plan: std.json.Value, path: str) -> bool { list(plan, "copies").any { c => text(c, "to") == path } }
+/// Puts the linked files where the app has them, unless somebody changed the copy.
+fn State.put_linked(mut s: State) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if is_theirs(s.root) { return }
+    for c in list(s.plan.v, "copies") {
+        let (from, to) = (text(c, "from"), text(c, "to"))
+        let bytes = std.sys.Fs.read("${s.root}/$from") ?? { tell("$from isn't there any more, so out/$to stays as it was."); continue }
+        let at = "${s.root}/out/$to"
+        if std.sys.Fs.exists(at)? {
+            let now = std.sys.Fs.read(at)?
+            if hash_of_bytes(now) == hash_of_bytes(bytes) { s.wrote.insert(to.clone(), hash_of_bytes(bytes)); continue }
+            if (s.wrote.lookup(to) ?? "") != hash_of_bytes(now) { tell("You changed out/$to by hand, so I left it alone. It isn't the same as $from any more."); continue }
+        }
+        std.sys.Fs.make_dir_all(folder(at))?
+        std.sys.Fs.write(at, bytes)?
+        s.wrote.insert(to.clone(), hash_of_bytes(bytes))
+    }
+}
+
+test "links to other things are found where they end" {
+    let s = Source { path: "front/look.given", text: "Like ./sketch.png, with the colours of ../brand/colours.css. All of ../brand/ counts.\nSee ./a.given and not a.png; run ./go." }
+    assert other_links_in(s) == ["front/sketch.png", "brand/colours.css", "brand", "front/go"]
+}
+test "a spec keeps what is linked, and a piece only rests on what is for it" {
+    let all: Vec<Linked> = [Linked { path: "a.png", kind: "picture", text: "", mark: "1" }, Linked { path: "b.css", kind: "text", text: "x", mark: "2" }]
+    let spec = with_links(json_in("{\"pieces\":[{\"id\":\"p\",\"linked\":[\"b.css\"]}],\"linked\":[]}") ?? .Null, all)
+    assert marks_in(spec, .Some(["b.css"])) == " b.css 2"
+    assert linked_for(spec, "p", all).len() == 1
+    assert wrong_with_links(spec, all).len() == 1
+    assert encoded(with_links(with_links(spec, all), all)) == encoded(spec)
+}

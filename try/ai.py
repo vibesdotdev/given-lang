@@ -8,6 +8,9 @@ log = os.environ.get("TRY_LOG")
 def note(what):
     if log:
         with open(log, "a") as f: f.write(what + "\n")
+LINKED = re.findall(r"^LINKED ([^\n,]+)", asked, re.M)
+seen = [os.path.basename(a) for a in sys.argv[1:] if not a.startswith("-")]
+if LINKED: note(f"linked {','.join(sorted(LINKED))}" + (f" looking at {','.join(seen)}" if seen else " blind" if "You can't see these pictures" in asked else ""))
 def out(v): print(v if isinstance(v, str) else json.dumps(v)); sys.exit()
 loud = "shouting" in asked
 
@@ -30,7 +33,7 @@ if "Turn these files into one spec" in asked:
     note("spec")
     used = {p: [f"{p}:{n}" for n, l in lines(p) if not l.startswith("#")] for p, _ in FILES if p}
     first = "\"dropped\"" in asked  # asked again after leaving a line out
-    pieces = [{"id": "main", "kind": "command", "does": "links", "uses": ["hello"], "has_to": [{"says": "greets", "from": used["main.given"] if "Nothing comes from" in asked else used["main.given"][:-1]}], "outside": "hello NAME"},
+    pieces = [{"id": "main", "linked": LINKED, "kind": "command", "does": "links", "uses": ["hello"], "has_to": [{"says": "greets", "from": used["main.given"] if "Nothing comes from" in asked else used["main.given"][:-1]}], "outside": "hello NAME"},
               {"id": "hello", "kind": "command", "does": "greets", "uses": [], "has_to": [{"says": "says Hello, NAME" + (" shouting" if loud else ""), "from": used["hello.given"]}], "outside": "hello NAME prints Hello, NAME."}]
     out({"app": "Hello", "pieces": pieces, "remembers": [], "always": [], "runs": {"development": [], "production": [], "checking": [], "code": [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
 if "Below is a part of an app" in asked:
@@ -47,7 +50,8 @@ if "You lay out the project" in asked and "This app is there already" in asked:
     out('=== FILE plan.json\n' + json.dumps({"setup": ["echo made > made"], "rests_on": [], "ports": [], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server 47114 --bind 127.0.0.1", "ready": "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 47114))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -f made ] && [ -z \"$(tail -c1 say.sh)\" ]", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": own, "has": "says it"}]}]}) + "\n=== END")
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
-    out('=== FILE plan.json\n' + json.dumps({"setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 47113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
+    copies = [{"from": l, "to": l} for l in dict.fromkeys(LINKED) if l.endswith(".png")]
+    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 47113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
 if "You write the tester" in asked:
     note("tester again" if "It doesn't do what it should" in asked else "tester")
     works = "It doesn't do what it should" in asked
