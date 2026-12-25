@@ -85,7 +85,7 @@ priv fn Server.wrong(s: Server, id: str, code: str, why: str, more: str) needs {
 priv fn Server.answered(s: Server, c: Call, words: str, bad: bool, more: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     s.result(c.id, "{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":${quoted(words)}}$more],\"isError\":$bad,$WHO}")?
 }
-const WHO: str = "\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"given\",\"version\":\"0.1.0\"}}"
+const WHO: str = "\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"given\",\"version\":\"$VERSION\"}}"
 
 /// The next thing that the client says, or nothing when it says nothing for so long.
 priv fn Server.message(mut s: Server, ns: Option<u64>) -> Option<std.json.Value> needs { std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
@@ -132,7 +132,7 @@ priv fn Server.handled(mut s: Server, m: std.json.Value) -> Option<Call> needs {
     if method == "initialize" {
         let wants = text(params, "protocolVersion")
         s.asks = if at(params, "capabilities") is .Some(x) { can_ask(x) } else { false }
-        s.result(id, "{\"protocolVersion\":${quoted(if among(wants, BEFORE) && !wants.is_empty() { wants } else { cut(BEFORE, 0, 10) })},\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"given\",\"title\":\"Given\",\"version\":\"0.1.0\"},\"instructions\":${quoted(ABOUT)}}")?
+        s.result(id, "{\"protocolVersion\":${quoted(if among(wants, BEFORE) && !wants.is_empty() { wants } else { cut(BEFORE, 0, 10) })},\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"given\",\"title\":\"Given\",\"version\":\"$VERSION\"},\"instructions\":${quoted(ABOUT)}}")?
     } else if method == "server/discover" {
         s.result(id, "{\"resultType\":\"complete\",\"supportedVersions\":${quoted_list("$NOW $BEFORE".split(" "))},\"capabilities\":{\"tools\":{}},\"instructions\":${quoted(ABOUT)},\"ttlMs\":3600000,\"cacheScope\":\"private\",$WHO}")?
     } else if method == "ping" { s.result(id, "{}")? }

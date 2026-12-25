@@ -44,7 +44,7 @@ For an app of your own, start with a `main.given` in an empty folder.
 
 This example takes a few minutes. Your AI may charge you for the questions it gets. Before anything runs on your computer you see the commands, and say yes or no.
 
-The newest release is 0.1.0. `given read`, `given add`, `--ask`, `--json`, the settings files, the studio, and links to pictures, code and folders came after it. For those, build Given yourself with [Blood](https://blood-lang.org) 0.0.19: `cd given-lang/blood && blood build given.main -o=../given`.
+The newest release is 0.1.0. `given read`, `given add`, `given publish`, `given mcp`, `--ask`, `--json`, the settings files, the studio, and links to pictures, code and folders came after it. For those, build Given yourself with [Blood](https://blood-lang.org) 0.0.19: `cd given-lang/blood && blood build given.main -o=../given`.
 
 ## The commands
 
@@ -57,10 +57,11 @@ The newest release is 0.1.0. `given read`, `given add`, `--ask`, `--json`, the s
 | `given read` | in the folder of an app that is there already: write down what it does. See [below](#an-app-that-you-have-already) |
 | `given take out/server.ts` | take what the AI wants for a file that you changed by hand |
 | `given back` | the builds that came out right, and going back to one |
+| `given publish` | get it to where your files say it goes. `given publish back` shows what is there, and goes back to an older one. See [below](#give-it-to-people) |
 | `given build --ask` | first ask me what only I can decide, and put my answers in my files |
 | `given ai 'the command'` | which AI to use. `given ai` shows who is asked for what |
 
-`--yes` answers yes to everything it would ask. With `--json`, other programs can use Given: see [SPEC.md](SPEC.md#for-programs-that-use-given).
+`--yes` answers yes to everything it would ask, except when publishing would replace what somebody else put there, or when the app saves other things than before. With `--json`, other programs can use Given: see [SPEC.md](SPEC.md#for-programs-that-use-given).
 
 ## More than one AI, and other settings
 
@@ -99,6 +100,18 @@ node dist/given-studio.js ~/split
 
 It needs Node 22 or later. [More about it](plugins/studio/README.md).
 
+## From Claude and other AI programs
+
+An AI in another program can use Given on your project, over the [Model Context Protocol](https://modelcontextprotocol.io). It can look at your app, change it, build, check, start and stop it. You are still the one who says yes: that program asks you, and the AI can't answer for you.
+
+The command is `given mcp`, in the folder of your project. In Claude Code, for example:
+
+```
+claude mcp add given -- given mcp
+```
+
+[More about it](SPEC.md#for-an-ai-in-another-program).
+
 ## Show it what you mean
 
 Link to a sketch, a screenshot, a style sheet, your own code or a folder, and it counts like what you write:
@@ -134,6 +147,21 @@ The code passes `tsc --noEmit` with "strict" on.
 ```
 
 What you don't say, the AI decides, and tells you what it chose.
+
+## Give it to people
+
+Say in your files where the app goes:
+
+```
+It runs on our server, shop.example, in /srv/shop. I get there with ssh.
+```
+
+Or that it's a web page in a certain git repository, or a package that people install. Then `given publish`. The first time, your AI works out the commands for that, and you see them before anything runs. After that no AI is needed, so it can be done on a build server too.
+
+- All checks are tried first. When one fails, nothing goes out.
+- It says "Published" once it has seen the new version answer there. When something else answers, it offers to go back to the one before.
+- Passwords and keys come from the variables in your terminal, such as `DEPLOY_TOKEN`. You see which command gets which one. They aren't shown, saved or given to an AI.
+- What people saved stays as it is. When a new version saves other things than the one before, it asks you first, because it doesn't change what is there to fit.
 
 ## Your code
 

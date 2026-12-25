@@ -14,6 +14,8 @@ given read     in the folder of an app that is there already: write down what it
                or only for a part of it: given read src
 given take     take what the AI wants for a file that you changed by hand, like: given take out/server.ts
 given back     the builds that came out right, and going back to one
+given publish  get the app to where your files say it goes: a server, a page, a package
+               and what is there now, or going back to an older one: given publish back
 
 --yes          don't ask anything: change my files, and run what is needed
 --ask          with build: ask me first about what only I can decide, and put my answers in my files
@@ -24,6 +26,8 @@ given ai       which AI is asked for what
 given ai 'x'   which AI to use: a command that reads a question and writes an answer
 GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
 
+/// The same as in package.blood, which the release and try/loop.sh hold it to.
+const VERSION: str = "0.1.0"
 fn main() -> u8 { provide { std.sys.Host } {
     let why = ""
     let code = try { command(std.os.args().filter { w => w != "--json" })? } catch {
@@ -60,6 +64,13 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
         // What is written there is only for the protocol, so how it ended isn't said.
         "mcp" => { mcp(words)?; return 0 }
+        "publish" => {
+            let s = loaded(".")?
+            let rest = words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len())
+            if rest.is_empty() { hold(".")?; publish(mut s, how)? }
+            else if rest[0] == "back" && rest.len() <= 2 { hold(".")?; publish_back(mut s, if rest.len() == 2 { rest[1].clone() } else { "" }, how)? }
+            else { tell("To publish: given publish. To go back to an older version: given publish back"); 2 }
+        }
         // For ask.blood.
         "answer-over-acp" => { answer_over_acp(words[1], words[2], words.slice(3, words.len()))?; return 0 }
         // For the tester, which can't do this itself.
@@ -72,7 +83,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             if !is_held(".")? { running(".", plan, true)?.stop()? }
             tell("Stopped. Nothing that it saved was touched."); 0
         }
-        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
+        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; if code == 0 && (words.filter { w => w != "--yes" }).len() == 1 { loaded(".")?.was_right()? }; code }
         "ai" => {
             if words.len() < 2 { tell(settings(".")?.shown()); return 0 }
             std.sys.Fs.make_dir_all(folder(ai_file()))?
@@ -81,7 +92,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             for r in s.roles { if r.0 == "default" && r.1 != "default" { tell("Kept as \"default\". But your settings say that \"${r.1}\" is asked, under [roles] in ${own_config()} or $OURS."); return 0 } }
             tell("From now on, Given asks: ${words[1]}"); 0
         }
-        "--version" => { std.sys.Stdio.write_out(std.bytes.of_str("given 0.1.0\n"))?; 0 }
+        "--version" => { std.sys.Stdio.write_out(std.bytes.of_str("given $VERSION\n"))?; 0 }
         _ => { if among(words[0], "help --help -h") { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; 0 } else { tell(USAGE); 2 } }
     }
 }
