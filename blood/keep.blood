@@ -5,7 +5,7 @@ namespace given
 
 /// Everything that makes up the app as it is now, by its path.
 priv fn State.everything(s: State) -> Map<str, str> needs { std.sys.Fs } {
-    let paths: Vec<str> = ["given.spec.json", "checks/tester.json", ".given/plan.json", ".given/shared", ".given/tester"]
+    let paths: Vec<str> = ["given.spec.json", "checks/tester.json", ".given/plan.json", ".given/publish.json", ".given/shared", ".given/tester"]
     for f in read_all(s.root, "main.given") ?? s.files { paths.push(f.path.clone()) }
     for f in s.tester.files { paths.push("checks/tester/${f.path}") }
     for d in ["checks/pieces", ".given/made", ".given/wrote", ".given/from", ".given/failed"] { for p in paths_in("${s.root}/$d", "") { paths.push("$d/$p") } }
