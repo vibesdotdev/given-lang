@@ -309,7 +309,8 @@ priv fn Publishing.until(p: Publishing, version: str) -> str needs { std.sys.Env
         if now == version { well += 1 } else { well = 0 }
         if well == 3 { return now }
         if well == 0 && (std.sys.Clock.now() - since) / 1000000000 >= most { return if now.is_empty() { "nothing that works:\n$why" } else { now } }
-        std.sys.Clock.sleep(std.time.millis(1000))
+        // A second, unless try/loop.sh says that a minute is shorter.
+        std.sys.Clock.sleep(std.time.millis((std.num.parse_i64(std.sys.Env.var("GIVEN_MINUTE") ?? "") ?? 60) * 1000 / 60))
     }
 }
 

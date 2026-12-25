@@ -12,7 +12,7 @@ pub struct Picture { name: str, at: str, mark: str }
 /// `hides`: variables of the person's that its command doesn't get to see.
 /// `began`: when, moved on by the time in which the person was asked something. `spent`: money, where an AI says so, and `silent` are
 /// the ones that don't. `answering`: how much of the time went to answers. `longest`: the most seconds that an answer took, and `longest_to` what it was about.
-struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, s: Settings, began: i64 = 0, spent: Vec<(str, u64)> = [], silent: Vec<str> = [], longest: u64 = 0, longest_to: str = "", guess: Option<Guess> = .None, answering: i64 = 0, hides: Vec<str> = [] }
+struct Ai { root: str, minute: u64 = 60, asked: u64 = 0, kept: u64 = 0, s: Settings, began: i64 = 0, spent: Vec<(str, u64)> = [], silent: Vec<str> = [], longest: u64 = 0, longest_to: str = "", guess: Option<Guess> = .None, answering: i64 = 0, hides: Vec<str> = [] }
 fn ai_file() -> str needs { std.sys.Env } { "${std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/.config"}/given/ai" }
 /// GIVEN_AI is for this once, and for everything.
 fn ai_for(root: str, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
@@ -35,7 +35,8 @@ fn ai_for(root: str, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.St
         if !how.yes && !agreed("Is that all right?", "commands")? { fail Stopped { why: "Nothing was asked. To use an AI of your own, give it the same name in ${own_config()}: ${std.text.join(new.map { a => a.name.clone() }, ", ")}" } }
         agreed_now(root, before, new.map { a => a.command.clone() })?
     }
-    Ai { root: root.clone(), s }
+    // How many seconds a minute of a limit has. Only try/loop.sh says so, because it can't wait for real ones.
+    Ai { root: root.clone(), s, minute: std.num.parse_u64(std.sys.Env.var("GIVEN_MINUTE") ?? "") ?? 60 }
 }
 /// The commands that somebody said yes to, for one project. This is in their own folder: a project that came from somewhere else
 /// could otherwise bring the yes with it.

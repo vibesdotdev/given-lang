@@ -155,6 +155,7 @@ step "when an AI never gets it right, it says what was wrong and what to do"
 fi
 
 if [ $part = 4 ]; then
+export GIVEN_MINUTE=6
 # Publishing. The place is a folder here, and files in it make it slow, refuse, or go on with the old one.
 mkdir "$at/online" "$at/place"; cd "$at/online"; cp "$at/drive.py" .; place="$at/place"; there() { cat "$place/now/version" 2>/dev/null || echo none; }
 printf '# Hello\n\nThe command is in ./hello.given.\nWithout a name it says "Who are you?" and ends with 1.\n' > main.given; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
@@ -309,9 +310,9 @@ echo 'It is new.' >> main.given; run 0 build --yes; ls "$at/settings/given/teste
 step "a tester that did its work is taken for the next app, and gets what is missing"
 again; limit 'reuse_tester = false' ''; (export TRY_MUMBLES=1; run 0 build --yes)
 step "a design that can't be read is asked for again"
-again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
-again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_AI='sleep 25; exit 1'; run 1 build --yes); said "no answer"
-(export GIVEN_AI="sleep 31; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
+again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_MINUTE=2 GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
+again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_MINUTE=6 GIVEN_AI='sleep 2.5; exit 1'; run 1 build --yes); said "no answer"
+(export GIVEN_MINUTE=6 GIVEN_AI="sleep 3.1; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
 step "one answer and a whole build take no longer than the settings say, and the stricter one wins"
 again; limit 'spend = "0.04 USD"' 'spend = "9 USD"'; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 1 build --yes); said "allow 0.04 USD for one build, and your AI says that it used 0.06"
 again; limit 'spend = "9 USD"' ''; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 0 build --yes); said ", for 0."
