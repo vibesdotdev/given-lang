@@ -375,7 +375,14 @@ export TRY_SLOWLY=4 GIVEN_PASS=TRY_SLOWLY
 mcp "$given" --wait 1 -- check '{}'; said "AGAIN: It isn't done yet, and goes on."; said "all 2 checks say"
 rm -rf "$at/settings/given/agreed"; mcp "$given" --wait 1 -- check '{}'; said "ASKED: Commands would run"; said "all 2 checks say"
 rm -rf "$at/settings/given/agreed"; (export TRY_SLOWLY=6; mcp --thinks 6 --within 12 "$given" --wait 8 -- check '{}'); said "all 2 checks say"
-rm -rf .given checks given.spec.json out; mcp "$given" --wait 1 -- build '{}'; said "Tell the person: This takes about"; said "all 2 checks say"
+# The estimate gets to whoever sees only the answers, however quick the AI is, and also when the build ends for want of a yes.
+costs() { grep -v '^PROGRESS' "$at/said" | grep -m1 -A3 "$1" > "$at/first" || no "there is no answer with: $1"; grep -q "$2: This takes about" "$at/first" || no "that answer doesn't have the estimate: $1"; }
+anew() { rm -rf .given checks given.spec.json out; }
+anew; mcp --quiet "$given" --wait 1 -- build '{}'; costs "^AGAIN" "Tell the person"; said "all 2 checks say"
+anew; (export GIVEN_AI="sleep 2; $GIVEN_AI"; mcp --quiet "$given" --wait 1 -- build '{}'); costs "^AGAIN" "Tell the person"; said "all 2 checks say"
+anew; (unset TRY_SLOWLY; mcp --quiet "$given" --wait 300 -- build '{}'); said "before it began, for the person: This takes about"; isnt "AGAIN"; said "all 2 checks say"
+anew; rm -rf "$at/settings/given/agreed"; mcp --quiet --says nobody "$given" --wait 300 -- build '{}'; said "can't ask the person"; said "before it began, for the person: This takes about"
+anew; mcp "$given" --wait 300 -- build '{}'
 step "a client that doesn't wait for long gets the rest with the next call"
 export TRY_SLOWLY=60
 for then in cancel leave kill; do mcp --until "Trying 1" --then $then "$given" -- check '{}'; gone "$then"; done

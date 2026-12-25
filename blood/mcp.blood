@@ -254,7 +254,7 @@ priv fn Server.at_work(mut s: Server, mut j: Job, mut child: std.sys.IoChild) ->
             if !j.question.is_empty() && !j.call.now && text(r, "id") == j.state { let said: std.json.Value = if at(r, "result") is .Some(x) { x.to_owned() } else { std.json.Value.Null }; s.heard(mut j, said, mut child)? }
         }
         let now = s.time()
-        if over && j.with_it { let (words, bad, more) = j.outcome(); s.answered(j.call, words, bad, more)?; return Went { early: false } }
+        if over && j.with_it { let (words, bad, more) = j.outcome(); s.answered(j.call, "$words${j.costs("What Given said about time and cost before it began, for the person")}", bad, more)?; return Went { early: false } }
         if !j.with_it && now - j.alone > (if over || !j.question.is_empty() { LEFT_WAITING } else { LEFT_AT_WORK }) { return Went { early: true } }
         if j.with_it && now - j.news >= 15 { s.progress(mut j)? }
         if over || !j.question.is_empty() { continue }
@@ -275,14 +275,14 @@ priv fn Server.at_work(mut s: Server, mut j: Job, mut child: std.sys.IoChild) ->
 priv fn Server.time(s: Server) -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1000000000 }
 /// The call ends, and what is at work goes on until the same call comes again.
 priv fn Server.later(s: Server, mut j: Job, words: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
-    // Once for each time that it is said, so that the person knows how long it is and what it costs.
-    let takes = if j.takes.is_empty() { "" } else { "\nTell the person: ${j.takes}" }
-    j.takes = ""
-    s.answered(j.call, "$words$takes${if j.said_yes { "\nThe person was asked, and said yes." } else { "" }}", false, "")?
+    s.answered(j.call, "$words${j.costs("Tell the person")}${if j.said_yes { "\nThe person was asked, and said yes." } else { "" }}", false, "")?
     j.said_yes = false
     j.with_it = false
     j.alone = s.time()
 }
+/// How long it is and what it costs, for the first answer after Given said it: a client may show nobody how far it is. Everything that
+/// was said since the last answer, because on a quick machine that is already more than one.
+priv fn Job.costs(mut j: Job, says: str) -> str { let all = std.mem.replace(mut j.takes, ""); if all.is_empty() { "" } else { "\n$says: $all" } }
 /// Tells the client how far it is, when it wants to know.
 priv fn Server.progress(s: Server, mut j: Job) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
     j.news = s.time()
@@ -304,7 +304,7 @@ priv fn Job.hears(mut j: Job, v: std.json.Value) -> bool {
         return true
     }
     let said = seen(text(v, "say"))
-    if has(v, "estimate") { j.takes = said.trim() }
+    if has(v, "estimate") { j.takes = "${if j.takes.is_empty() { "" } else { "${j.takes} " }}${said.trim()}" }
     if at(v, "change") is .Some(c) { j.change = c.to_owned() }
     if at(v, "checks") is .Some(c) { for w in list(c, "wrong") { if !text(w, "shot").is_empty() { j.shots.push((text(w, "shot"), "What was to be seen when this went wrong: ${seen(text(w, "says"))}")) } } }
     for l in list(v, "looks") { if !text(l, "shot").is_empty() { j.shots.push((text(l, "shot"), "Show this to the person, who alone can say if it is right: ${seen(text(l, "says"))}")) } }
