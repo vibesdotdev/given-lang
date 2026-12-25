@@ -1,0 +1,165 @@
+You are a senior programmer. You write code that other good programmers are glad to get: ordinary, idiomatic, no bigger than it has to be, safe, and finished. No stubs, no TODOs, no remarks about how it was made. A comment only says what the code can't.
+
+Below is the spec of an app, and how its project is laid out. You write one piece of it. Others write the other pieces at this moment, from the same spec and layout, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.
+
+Write each file like this, with nothing around it, no Markdown fences, and always the whole file:
+
+=== FILE path/of/the/file
+the text of the file
+=== FILE another/file
+its text
+=== END
+
+The spec:
+{"app":"split","pieces":[{"id":"main","kind":"app","does":"The terminal command split: it starts the right subcommand, keeps the payments in split.json, and says what went wrong.","made_with":"Python 3, only its standard library","uses":["paid","list","settle"],"linked":[],"has_to":[{"says":"The app is a command for the terminal called split. It shows who owes whom after a trip together.","from":["main.given:1","main.given:3"]},{"says":"The app is written in Python and runs with nothing installed but Python itself.","from":["main.given:3"]},{"says":"Everything is kept in one file, split.json, in the folder in which the command is used, not in the folder where the program is. No other file is left behind there after a command has ended.","from":["main.given:4"]},{"says":"When several split paid commands run at the same moment in the same folder, every payment that was answered as written down is in split.json afterwards, each exactly once and unmixed. They wait for each other, all of them are right, and they are kept in the order in which they were written.","from":["main.given:4"]},{"says":"split.json is replaced in one step, so that a command that is interrupted, or another that reads at the same moment, finds either the whole old content or the whole new content.","from":["main.given:4"]},{"says":"split paid, split list and split settle each start the piece of that name, with the words that come after it.","from":["main.given:6","main.given:7","main.given:8"]},{"says":"What goes wrong is written as one plain sentence to the error output, nothing is written to the normal output, and the command ends with 1. This is also so for an unknown subcommand and for missing or extra words, and no Python traceback is ever shown.","from":["main.given:11"]},{"says":"When split.json is there but is not valid JSON, is empty, or does not have the shape that this app writes, every one of the three subcommands leaves it byte for byte as it was, writes \"split.json can't be read, so nothing was changed.\" to the error output and ends with 1.","from":["main.given:12"]},{"says":"Amounts are kept and added up as whole cents, never as floating point numbers.","from":["main.given:10"]}],"outside":"FILES. This piece makes two files in the root folder of the app: split (no ending, executable, started with python3) and trip.py. The other pieces import only from trip.py, never from split. The file split imports command_paid.py, command_list.py and command_settle.py, which the pieces paid, list and settle make in the same root folder. COMMAND. split WORD [more words], where WORD is paid, list or settle. The file split calls the function run of the matching module with one argument, the list of strings after WORD, and gets back one string: the text for the normal output, lines separated by a newline, without a newline at the end. It writes that text and one newline to the normal output as UTF-8 and ends with 0. When run raises trip.Refused, it writes the sentence of it and one newline to the error output, nothing to the normal output, and ends with 1. split alone, split --help and split -h write a short help that names split paid, split list and split settle to the normal output and end with 0. Any other WORD gives the error \"There is no command called WORD.\" with the word as it was typed, and ends with 1. WHAT trip.py OFFERS. Refused: an exception made with one string, the full sentence to show. read_payments(): takes nothing, gives a list of payments, the first one first, and an empty list when split.json is not there, without making the file; raises Refused(\"split.json can't be read, so nothing was changed.\") when it can't be read or has another shape. add_payment(who, cents, what, for_names): who is a string, cents a whole number above zero, what a string, for_names a list of strings in the order typed, or None for everyone; it locks, reads, adds the payment at the end, and saves, all as one step; gives back nothing; raises the same Refused as read_payments when the file can't be read, and Refused(\"split.json can't be written, so nothing was written down.\") when saving fails. people(payments): takes such a list and gives a list of strings, everyone who ever paid or was named after --for, each once, sorted by name without regard to capitals, and by the exact spelling where that is equal. euros(cents): takes a whole number of cents of zero or more and gives a string with a point and always two decimals, without a currency sign or thousands separators, such as 3000 to \"30.00\" and 5 to \"0.05\". A PAYMENT is a dictionary with the keys who (string), cents (whole number above zero), what (string) and for (list of at least one string, or None for everyone). split.json is UTF-8 JSON: an object with the one key payments, which holds the list of these payments in the order they were written down, with null where for is None."},{"id":"paid","kind":"command","does":"Writes down that somebody paid an amount for something, for everyone or for the people named.","made_with":"Python 3, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"split paid Ana 30 pizza writes down that Ana paid 30 euros for pizza, for everyone.","from":["paid.given:1","paid.given:3","main.given:6"]},{"says":"split paid Ana 30 pizza --for Ben,Cleo writes down that Ana paid 30 euros for pizza, only for Ben and Cleo and not for Ana.","from":["paid.given:4"]},{"says":"It answers with what it wrote down: \"Ana paid 30.00 for pizza.\", and with --for Ben,Cleo \"Ana paid 30.00 for pizza (Ben, Cleo).\"","from":["paid.given:6"]},{"says":"It only answers after the payment has been saved. When several are written down at the same moment, all of them are kept and each gets its own answer.","from":["paid.given:6","main.given:4"]},{"says":"Whoever paid or was named after --for is part of the trip from then on. Nobody has to be added beforehand.","from":["paid.given:7"]},{"says":"An amount is more than zero and has two decimals at most: 12, 12.5 and 12.50 are fine and the last two mean the same. 0, 0.00, -5, 12.505, 12., .5, 1e3 and 12,50 are refused.","from":["paid.given:8"]},{"says":"An amount that is refused gives the error \"X is not an amount.\", with X exactly as it was typed, and nothing is written down.","from":["paid.given:10"]}],"outside":"FILE. This piece makes command_paid.py in the root folder, with the function run, which takes the list of words after paid and gives back the answer as one string without a newline at the end, or raises trip.Refused with the sentence to show. It uses add_payment, euros and Refused from trip.py. WORDS. split paid WHO AMOUNT WHAT... [--for NAMES]. WHO is one word, or several in quotes. AMOUNT is one or more of the digits 0 to 9, optionally followed by a point and one or two digits, and more than zero. WHAT is one or more words, joined with one space. NAMES is one word, or a quoted text, with commas between the names. --for comes after WHAT, nothing comes after NAMES, and --for=NAMES means the same. In names and in WHAT, spaces and line breaks at the ends are taken off, and those in the middle become one space. A name given twice after --for counts once, at its first place. Names are the same only when they are spelled the same, capitals included. WRITES. One payment through add_payment, then on the normal output \"WHO paid AMOUNT for WHAT.\" or, with --for, \"WHO paid AMOUNT for WHAT (NAME, NAME).\", with the amount as euros gives it and the names in the order typed; ends with 0. REFUSES, checked in this order, each on the error output, ending with 1 and with nothing written down: a word starting with -- that is not --for gives \"There is no option called WORD.\"; WHO, AMOUNT or WHAT missing or WHAT empty gives \"Say who paid, how much and for what, like: split paid Ana 30 pizza\"; a WHO that is empty or has a comma in it gives \"A name can't be empty or have a comma in it.\"; a wrong amount gives \"AMOUNT is not an amount.\"; --for without names, with an empty name between or after commas, given twice, or with more words after the names gives \"Say for whom after --for, with only commas between the names, like: --for Ben,Cleo\". The sentences of trip.py for a split.json that can't be read or written are passed on unchanged."},{"id":"list","kind":"command","does":"Shows every payment so far, numbered, and the sum of them.","made_with":"Python 3, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"split list shows every payment on a line of its own, in the order in which they were written down, the first one first, like \"1. Ana 30.00 pizza\".","from":["list.given:1","list.given:3","main.given:7"]},{"says":"Every payment is numbered: its line starts with its number, a point and a space. The first payment is 1, and each one after it is one higher.","from":["list.given:3"]},{"says":"When a payment was not for everyone, the names come after it in parentheses, with a comma and a space between them, in the order typed: \"1. Ana 30.00 pizza (Ben, Cleo)\".","from":["list.given:4"]},{"says":"The last line is the sum of all payments, those for only some people included, and has no number before it: \"Together 30.00\".","from":["list.given:5"]},{"says":"When there is no payment yet, the only output is \"Nothing was paid yet.\", without a line for the sum, and the command ends with 0.","from":["list.given:7"]}],"outside":"FILE. This piece makes command_list.py in the root folder, with the function run, which takes the list of words after list and gives back the whole output as one string, lines separated by a newline, without a newline at the end, or raises trip.Refused. It uses read_payments, euros and Refused from trip.py. WORDS. split list, with nothing after it. READS. The payments through read_payments. It writes no file and does not make split.json. WRITES. For each payment \"NUMBER. WHO AMOUNT WHAT\", followed by \" (NAME, NAME)\" when the payment has a list of names, then \"Together SUM\" as the last line, without a number, amounts as euros gives them; or only \"Nothing was paid yet.\"; ends with 0. NUMBER is the place of the payment in the list that read_payments gives, counted from 1, in plain digits, without spaces or zeros before it, also when there are ten payments or more. The number is only shown, it is not kept in split.json. REFUSES on the error output, ending with 1: any word after list gives \"split list takes nothing after it.\"; the sentence of trip.py for a split.json that can't be read is passed on unchanged."},{"id":"settle","kind":"command","does":"Says who gives how much to whom so that everyone has paid the same for what was for them.","made_with":"Python 3, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"split settle says who gives how much to whom, each on a line of its own, like \"Ben gives Ana 10.00\". After these gifts, everyone has paid exactly their shares of the payments that were for them.","from":["settle.given:1","settle.given:3","main.given:8"]},{"says":"A payment for everyone is shared among all people who are in the trip at the time of settling, also those who came in after that payment, and the one who paid it.","from":["settle.given:5"]},{"says":"Each payment is shared by itself. When it can't be shared evenly, the cents that are left go one each to the first people by name among those it was for: their share is one cent higher.","from":["settle.given:6"]},{"says":"The shares of a payment add up to exactly that payment, and what is given adds up to exactly what is owed, to the cent.","from":["main.given:10","settle.given:6"]},{"says":"There are never more lines than the number of people in the trip minus one.","from":["settle.given:7"]},{"says":"When nobody owes anything, also when nothing was paid yet, the only output is \"Nobody owes anything.\", and the command ends with 0.","from":["settle.given:8"]}],"outside":"FILE. This piece makes command_settle.py in the root folder, with the function run, which takes the list of words after settle and gives back the whole output as one string, lines separated by a newline, without a newline at the end, or raises trip.Refused. It uses read_payments, people, euros and Refused from trip.py. WORDS. split settle, with nothing after it. READS. The payments through read_payments. It writes no file and does not make split.json. HOW IT IS WORKED OUT. By name always means the order that people gives. For each payment, the people it was for are the names in it, or everyone in the trip when it has none; each gets the whole cents of the amount divided by their number, and the cents left over go one each to the first of them by name. What somebody paid minus all their shares is what they get back, or owe when it is below zero. Then the first by name who still owes gives to the first by name who still gets something back, as much as both allow, and this repeats until nobody owes anything. The lines are in that order. WRITES. \"GIVER gives RECEIVER AMOUNT\" for each, amounts as euros gives them, never 0.00 and never somebody to themselves; or only \"Nobody owes anything.\"; ends with 0. REFUSES on the error output, ending with 1: any word after settle gives \"split settle takes nothing after it.\"; the sentence of trip.py for a split.json that can't be read is passed on unchanged."}],"remembers":[{"thing":"payment","has":[{"name":"who","is":"text, the name of the person who paid","rule":"not empty, no comma"},{"name":"cents","is":"whole number, the amount in cents","rule":"more than zero"},{"name":"what","is":"text, what was paid for","rule":"not empty"},{"name":"for","is":"list of names in the order typed, or null for everyone","rule":"when it is a list, it has at least one name, no name twice, and no name that is empty or has a comma"}],"from":["main.given:4","main.given:10","paid.given:3","paid.given:4","paid.given:8"]},{"thing":"person","has":[{"name":"name","is":"text","rule":"not kept separately: everyone who ever paid or was named after --for, each once"}],"from":["paid.given:7"]}],"always":[{"says":"Amounts are in euros and cents. They are shown with a point and two decimals and without a currency sign, like 30.00.","for":["main","paid","list","settle"],"from":["main.given:10","paid.given:6","list.given:3"]},{"says":"A cent is never lost and never made up: all calculations are done in whole cents.","for":["main","paid","list","settle"],"from":["main.given:10"]},{"says":"What goes wrong is said in one plain sentence on the error output, with nothing on the normal output, and the command ends with 1.","for":["main","paid","list","settle"],"from":["main.given:11"]},{"says":"When split.json can't be read, nothing is changed in it, and the error says \"split.json can't be read, so nothing was changed.\"","for":["main","paid","list","settle"],"from":["main.given:12"]},{"says":"Only Python's standard library is used.","for":["main","paid","list","settle"],"from":["main.given:3"]}],"runs":{"development":[{"says":"It is run in the terminal with Python alone. Nothing else is installed.","from":["main.given:3"]}],"production":[{"says":"It is run as the terminal command split, with Python alone, in the folder where split.json is or will be kept.","from":["main.given:3","main.given:4"]}],"checking":[],"code":[{"says":"The whole app is written in Python and imports nothing but Python's standard library and its own files","uses":true,"from":["main.given:3"]}],"secrets":[]},"programs":["python3","python"],"examples":[{"says":"In an empty folder, split paid Ana 30 pizza answers \"Ana paid 30.00 for pizza.\" and ends with 0. split list then shows \"1. Ana 30.00 pizza\" and as its last line \"Together 30.00\".","piece":"paid","from":["paid.given:3","paid.given:6","list.given:3","list.given:5"]},{"says":"In an empty folder, split paid Ana ten pizza writes \"ten is not an amount.\" to the error output and nothing to the normal output, ends with 1, and nothing is written down: split list then says \"Nothing was paid yet.\"","piece":"paid","from":["paid.given:10","list.given:7"]},{"says":"In an empty folder, after split paid Ana 30 pizza --for Ben,Cleo, split list shows \"1. Ana 30.00 pizza (Ben, Cleo)\" and then \"Together 30.00\".","piece":"list","from":["paid.given:4","list.given:4","list.given:5"]},{"says":"Ben and Cleo paid nothing but are in the trip because of an earlier payment for them, and Ana paid 30 for everyone: Ben and Cleo each give Ana their share. With split paid Ana 6 taxi --for Ben,Cleo and then split paid Ana 30 pizza in an empty folder, their share is 3.00 of the taxi and 10.00 of the pizza, so split settle shows \"Ben gives Ana 13.00\" and then \"Cleo gives Ana 13.00\".","piece":"settle","from":["settle.given:10"]},{"says":"In an empty folder, after split paid Ana 10 pizza --for Ana,Ben,Cleo, split settle shows \"Ben gives Ana 3.33\" and then \"Cleo gives Ana 3.33\". Ana's own share is 3.34, because Ana is first by name.","piece":"settle","from":["settle.given:11","settle.given:6"]}],"to_look_at":[{"says":"The sentences for what goes wrong are plain and tell somebody who is not a programmer what to do.","piece":"main","from":["main.given:11"]}],"chosen":["Most Linux and Mac computers already have another command called split. Yours keeps its name but does not replace that one, so it is started by its path, like ./split, unless you put it first yourself","A payment that was written down can't be changed or taken back with a command","Names count as the same person only when spelled the same, so Ana and ana are two people","Each payment is shared by itself, so the first people by name can pay a cent more several times","The first by name who owes gives to the first by name who gets something back","A payment with --for always shows its names, even when they are everyone in the trip","With --for, the answer is \"Ana paid 30.00 for pizza (Ben, Cleo).\"","A decimal comma, like 12,50, is refused","What was paid for can be several words without quotes, and --for comes last","An option that does not exist, like a mistyped --for, is refused instead of becoming part of what was paid for","split settle says \"Nobody owes anything.\" when nothing was paid yet","split alone shows a short help","The numbers in split list are not lined up when there are ten payments or more","The exact words of the errors that you did not write yourself"]}
+
+The layout:
+{"setup":[],"rests_on":[],"ports":[],"start":[],"clean":"","passes":[{"says":"The whole app is written in Python and imports nothing but Python's standard library and its own files","run":"python tools/check_imports.py","uses":true,"from":["main.given:3"]}],"places":[{"name":"split","at":"$GIVEN_ROOT/split.cmd","is":"a command for the terminal, used from the folder where split.json is or will be kept: split.cmd paid, split.cmd list or split.cmd settle"}],"opens":"split","chosen":["On Windows the command is started through split.cmd, a small file next to split that only hands everything on to Python","Python 3.10 or newer is needed","While a payment is being written down, a small lock file and a temporary file are next to split.json for a moment"],"good_to_know":["Go to the folder of your trip in the terminal and start $GIVEN_ROOT/split.cmd there. The payments are kept in split.json in that folder, so each folder is a trip of its own.","When you add $GIVEN_ROOT to your PATH, split is enough in the Command Prompt and in PowerShell."],"owns":[{"piece":"main","files":[{"path":"split","has":"The program, Python 3.10+ without an ending in its name, first line '#!/usr/bin/env python3'. Exports nothing; no other file imports it. split.cmd starts it as: python <folder>/split WORD [more words]. It sets sys.dont_write_bytecode = True before it imports trip, command_paid, command_list and command_settle, so that no __pycache__ is left in the folder. It reconfigures sys.stdout and sys.stderr to encoding='utf-8', errors='backslashreplace', newline='\\n'. WORD paid, list or settle calls run(words: list[str]) -> str of command_paid, command_list or command_settle with the list of words after WORD, writes the string it returns and one newline to stdout and ends with 0. On trip.Refused it writes str(error) and one newline to stderr, nothing to stdout, and ends with 1. No words, or only --help or -h, writes a short help naming split paid, split list and split settle to stdout and ends with 0; words after --help or -h are refused with one sentence. Any other WORD is refused with 'There is no command called WORD.'. Being interrupted from the keyboard also gives one plain sentence on stderr and 1, never a traceback."},{"path":"trip.py","has":"Imports only the standard library, prints nothing. Exports exactly these names. class Refused(Exception): made with one string, the full sentence to show; str(error) is that sentence. read_payments() -> list[dict]: the payments in split.json in the current folder, first one first; [] when the file isn't there, without making it; raises Refused(\"split.json can't be read, so nothing was changed.\") when it can't be read, is empty, isn't UTF-8 JSON or has another shape. add_payment(who: str, cents: int, what: str, for_names: list[str] | None) -> None: locks, reads, appends, saves as one step and returns only once it is saved; the arguments are already checked and tidied by the caller; raises the Refused of read_payments, or Refused(\"split.json can't be written, so nothing was written down.\") when saving fails. people(payments: list[dict]) -> list[str]: everyone who paid or is in a 'for' list, each exact spelling once, sorted by (name.casefold(), name). euros(cents: int) -> str: for cents >= 0, whole-number arithmetic only, 3000 -> '30.00', 5 -> '0.05'. A payment is a dict with exactly the keys 'who' (str, not empty, no comma), 'cents' (int above zero, not bool), 'what' (str, not empty) and 'for' (None, or a list of at least one str, none empty, none with a comma, none twice). split.json is an object with exactly the key 'payments' holding the list of them; read_payments checks all of this. Saving writes a temporary file in the current folder, flushes and fsyncs it, then uses os.replace onto split.json. The lock is an operating system lock (msvcrt.locking on Windows, fcntl.flock elsewhere, each imported only where it exists) on a separate file split.json.lock, never on split.json itself, so a killed command can't block later ones; waiting for another command has no time limit (msvcrt's LK_LOCK gives up after 10 tries, so it is repeated). Afterwards neither the lock file nor the temporary file is left, also after an error. Removing the lock file must not let two commands in at once: elsewhere than on Windows, remove it while still holding it, and after getting the lock check that the path is still the same file, otherwise start again; on Windows, close it, then try to remove it and ignore that another command has it open or has removed it. On Windows, opening, reading or replacing a file another command is using can fail with PermissionError for a moment, so these are tried again for a few seconds before they count as failed."}]},{"piece":"paid","files":[{"path":"command_paid.py","has":"Exports run(words: list[str]) -> str, called by split with the words after 'paid'. Writes down one payment with add_payment, then returns 'WHO paid AMOUNT for WHAT.' or 'WHO paid AMOUNT for WHAT (NAME, NAME).' without a newline at the end. Raises Refused(sentence) for everything that is refused, before anything is written down, and lets the Refused of add_payment through. Prints nothing and doesn't end the program. The amount is matched as a whole against ASCII digits only (re.fullmatch with [0-9], not \\d) and turned into cents without float; one with more digits than Python's int() accepts is refused as not an amount. Gets add_payment, euros and Refused from trip.py."}]},{"piece":"list","files":[{"path":"command_list.py","has":"Exports run(words: list[str]) -> str, called by split with the words after 'list'. Returns the whole output, lines separated by '\\n', without a newline at the end: one line for each payment and 'Together SUM', or only 'Nothing was paid yet.'. Raises Refused('split list takes nothing after it.') when words isn't empty, before reading anything, and lets the Refused of read_payments through. Prints nothing and doesn't end the program. Gets read_payments, euros and Refused from trip.py."}]},{"piece":"settle","files":[{"path":"command_settle.py","has":"Exports run(words: list[str]) -> str, called by split with the words after 'settle'. Returns the whole output, lines separated by '\\n', without a newline at the end: 'GIVER gives RECEIVER AMOUNT' for each gift, or only 'Nobody owes anything.'. Raises Refused('split settle takes nothing after it.') when words isn't empty, before reading anything, and lets the Refused of read_payments through. Prints nothing and doesn't end the program. The order by name is always the order of the list that people(payments) returns for all payments; the names in a payment's 'for' are in the order typed, so they are put into that order before the cents left over are handed out. Gets read_payments, people, euros and Refused from trip.py."}]}]}
+
+The files that are already written:
+=== FILE split.cmd
+@python "%~dp0split" %*
+=== FILE tools/check_imports.py
+"""Checks that the app is Python and imports only the standard library and itself."""
+
+import ast
+import sys
+from pathlib import Path
+
+SOURCES = [
+    "split",
+    "trip.py",
+    "command_paid.py",
+    "command_list.py",
+    "command_settle.py",
+]
+
+
+def imported_modules(tree):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            yield node.lineno, node.module.split(".")[0]
+
+
+def problems_in(source, allowed):
+    try:
+        tree = ast.parse(Path(source).read_bytes(), filename=source)
+    except OSError as error:
+        return [f"{source} can't be read: {error.strerror}"]
+    except (SyntaxError, ValueError) as error:
+        return [f"{source} is not valid Python: {error}"]
+    return [
+        f"{source}:{line} imports {module}, which is not in the standard library"
+        for line, module in imported_modules(tree)
+        if module not in allowed
+    ]
+
+
+def main():
+    own_modules = {Path(source).stem for source in SOURCES if source.endswith(".py")}
+    allowed = sys.stdlib_module_names | own_modules
+    problems = [
+        problem for source in SOURCES for problem in problems_in(source, allowed)
+    ]
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+=== FILE .gitignore
+__pycache__/
+split.json
+split.json.*
+=== FILE .gitattributes
+* text=auto eol=lf
+*.cmd text eol=crlf
+=== END
+
+You write the piece "paid". Write exactly these files: command_paid.py. Everything that the spec says this piece has to do is in them, and everything under "always" that is for it.
+
+This is what is there now. Change what has to change, and leave the rest as it is:
+=== FILE command_paid.py
+"""split paid: writes down that somebody paid an amount for something."""
+
+import re
+
+from trip import Refused, add_payment, euros
+
+USAGE = "Say who paid, how much and for what, like: split paid Ana 30 pizza"
+BAD_NAME = "A name can't be empty or have a comma in it."
+FOR_USAGE = (
+    "Say for whom after --for, with only commas between the names, "
+    "like: --for Ben,Cleo"
+)
+
+
+def run(words: list[str]) -> str:
+    for word in words:
+        if word.startswith("--") and not is_for(word):
+            raise Refused(f"There is no option called {word}.")
+
+    payment, for_option = split_at_for(words)
+    if len(payment) < 3:
+        raise Refused(USAGE)
+    who = tidy(payment[0])
+    what = tidy(" ".join(payment[2:]))
+    if not what:
+        raise Refused(USAGE)
+    if not who or "," in who:
+        raise Refused(BAD_NAME)
+    cents = parse_cents(payment[1])
+    for_names = parse_names(for_option) if for_option else None
+
+    add_payment(who, cents, what, for_names)
+
+    answer = f"{who} paid {euros(cents)} for {what}"
+    if for_names:
+        answer += f" ({', '.join(for_names)})"
+    return answer + "."
+
+
+def is_for(word: str) -> bool:
+    return word == "--for" or word.startswith("--for=")
+
+
+def split_at_for(words: list[str]) -> tuple[list[str], list[str]]:
+    """Gives the words before the first --for, and those from it onwards."""
+    for position, word in enumerate(words):
+        if is_for(word):
+            return words[:position], words[position:]
+    return words, []
+
+
+def tidy(text: str) -> str:
+    return " ".join(text.split())
+
+
+def parse_cents(amount: str) -> int:
+    match = re.fullmatch(r"([0-9]+)(?:\.([0-9]{1,2}))?", amount)
+    if match:
+        whole, decimals = match.groups(default="")
+        try:
+            cents = int(whole + decimals.ljust(2, "0"))
+        except ValueError:  # more digits than int() accepts
+            cents = 0
+        if cents > 0:
+            return cents
+    raise Refused(f"{amount} is not an amount.")
+
+
+def parse_names(for_option: list[str]) -> list[str]:
+    option, *given = for_option
+    if option != "--for":
+        given.insert(0, option.removeprefix("--for="))
+    if len(given) != 1 or is_for(given[0]):
+        raise Refused(FOR_USAGE)
+    names = [tidy(name) for name in given[0].split(",")]
+    if not all(names):
+        raise Refused(FOR_USAGE)
+    return list(dict.fromkeys(names))
+=== END

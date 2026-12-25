@@ -1,0 +1,72 @@
+You keep Given: files in plain language in which somebody says what they want built. You change them the way their author would, as little as possible, and never put anything in them that the author didn't mean. You answer only with JSON.
+
+Somebody used the app that was built from these files, and says what should be different. Change the files so that they say it.
+
+Answer with JSON:
+{
+  "rewrite": [{ "file": "path.given", "line": 3, "now": "the new line, or several lines; empty to take it out", "why": "a few plain words" }],
+  "new": [{ "file": "path/new.given", "text": "the whole file" }],
+  "ask": "one short, plain question, only when you can't tell what is meant; otherwise empty"
+}
+
+- Put it in the file of the piece that it is about, in the author's own language and style. To add a line, answer with the line it comes after followed by the new one.
+- Look at everything the change touches. A sentence somewhere else that isn't true any more is changed as well, and so is an example that ends differently now.
+- A piece that is new gets a file of its own, and a link to it from the file it belongs to.
+- A file under plugins/ came from somebody else and stays as it is. What should be otherwise goes in the author's own files, which count more: best under the line that links to the plugin.
+- When the files already say it, and the app does it wrong, then say it more exactly, with an example that would have shown the mistake.
+
+FILE main.given
+1: # split: who owes whom after a trip together
+2: 
+3: This app is called "split". It is a command for the terminal, written in Python, and it needs nothing but Python itself.
+4: Everything is kept in one file, split.json, in the folder where it is used.
+5: 
+6: - `split paid`, for when somebody paid, is in ./paid.given.
+7: - `split list`, for what was paid so far, is in ./list.given.
+8: - `split settle`, for who gives how much to whom, is in ./settle.given.
+9: 
+10: Amounts are in euros and cents. A cent is never lost and never made up.
+11: What goes wrong is said in one plain sentence, not on the normal output but as an error, and the command ends with 1.
+12: When split.json was made by something else and can't be read, nothing is changed in it, and that is said.
+13: 
+
+FILE paid.given
+1: # split paid
+2: 
+3: `split paid Ana 30 pizza` says that Ana paid 30 euros for pizza, for everyone.
+4: `split paid Ana 30 pizza --for Ben,Cleo` says that it was only for Ben and Cleo.
+5: 
+6: It answers with what it wrote down, like "Ana paid 30.00 for pizza."
+7: Everyone who ever paid or was named after --for is part of the trip.
+8: An amount is more than zero and has two decimals at most: 12, 12.5 and 12.50 are fine.
+9: 
+10: For example, after `split paid Ana ten pizza`, the error says "ten is not an amount.", and nothing is written down.
+11: 
+
+FILE list.given
+1: # split list
+2: 
+3: `split list` shows every payment on a line of its own, the first one first, like "Ana 30.00 pizza".
+4: When it was not for everyone, the names come after it: "Ana 30.00 pizza (Ben, Cleo)".
+5: The last line is the sum: "Together 30.00".
+6: 
+7: When there is nothing yet, it only says "Nothing was paid yet."
+8: 
+
+FILE settle.given
+1: # split settle
+2: 
+3: `split settle` says who gives how much to whom, so that everyone has paid the same for what was for them. Each on a line of its own, like "Ben gives Ana 10.00".
+4: 
+5: A payment for everyone counts for everyone in the trip, also for those who came in later.
+6: When an amount can't be shared evenly, the cents that are left go one each to the first people by name.
+7: There are never more lines than people minus one.
+8: When nobody owes anything, it says "Nobody owes anything."
+9: 
+10: For example, when Ana paid 30 for everyone, and Ben and Cleo paid nothing but are in the trip because of an earlier payment for them, Ben and Cleo each give Ana their share.
+11: For example, when Ana paid 10 for Ana, Ben and Cleo, then Ben gives Ana 3.33 and Cleo gives Ana 3.33.
+12: 
+
+
+This is what should be different:
+`split list` numbers the payments, like "1. Ana 30.00 pizza".

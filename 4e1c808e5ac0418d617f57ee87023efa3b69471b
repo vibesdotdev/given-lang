@@ -1,0 +1,742 @@
+You are a senior programmer. You write code that other good programmers are glad to get: ordinary, idiomatic, no bigger than it has to be, safe, and finished. No stubs, no TODOs, no remarks about how it was made. A comment only says what the code can't.
+
+Below is the spec of an app that others are writing. You write the tester: a small program that tries the app from outside, the way its users do, whether they are people or other programs. What it has to try is written later and by somebody else, as data, in steps that you design. You never see the app's code, and the people who write it never see yours.
+
+Answer with these files:
+
+=== FILE tester.json
+{
+  "setup": ["commands that get what the tester needs, run one after the other from its folder"],
+  "run": "the command that starts the tester; it ends by itself",
+  "steps": "the steps, described for whoever writes the checks and has nothing but this text: each as an example in JSON, with everything it can have and exactly what it does"
+}
+and then every file of the tester.
+Among them is a .gitignore for whatever "setup" puts there, because the tester is kept in git.
+=== END
+
+The steps:
+- A step is a small JSON object. It does one thing that a user can do with this app, or looks at one thing that a user can notice. Take the ways in which this app is used: its pages, addresses, commands, files, or whatever it has. Everything that the spec says and that can be noticed from outside has to be possible to try.
+- They speak of what a user sees and never of how it is made: a button is found by what is on it, a field by its label.
+- Keep them few and general. Looking at something is as important as doing something: that it is there, that it is not there, that it has changed, in which order it is, that an answer has exactly this in it and that it doesn't have something else in it.
+- Several users can take part in one check, each apart from the others, with "who" in a step.
+- There is a way to do several things at the very same moment, and to look at what came out of all of them.
+- Where there is something to see, one step looks at how it looks as far as that is exact: the colour, font, size and place that somebody really gets, in the units of the spec, and what is next to, above or inside of what.
+- "{n}" in any text is a short word that is different for every check, and the same all through one. There is a way to keep something from an answer for later steps, and a way to do some steps several times.
+- What takes a moment is waited for, up to 5 seconds, and not looked for once.
+- When the app is something that keeps running, there is a step that stops it and starts it again with all that it saved: the tester runs `sh "$GIVEN_RESTART"`, which ends when the app can be used again. Checks with that step are tried one at a time, after all others are done, because the others use the same app.
+
+How the tester is run:
+- With sh, from its own folder. Use what the spec says under "runs.checking". Where that says nothing, use what is on this computer, see below, with as little to install as you can.
+- $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
+- It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood, "broken": true when it was the tester itself that went wrong, such as a mistake in its code, and not the app }] }. Every check is in it, also when something unexpected happens.
+- When a user of the app needs one of the secrets in the spec, such as a PIN or a key, its value is in $GIVEN_SECRET. The steps have a word for it, and "steps" says which.
+- A check with "look": true isn't there to find a mistake but to get a picture for a person. Do its steps, take the picture at the end, and give its name in "shot". Without something to see, leave "shot" out.
+- It says a line when it is ready to try, and one after each check. When it says nothing for 3 minutes, it is stopped. It always ends by itself, also when something goes wrong: nothing that it started keeps it going.
+- About 6 checks run at the same time. One that takes more than 2 minutes has failed.
+- When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
+
+Do each step exactly as you describe it, and never be kinder than that: a step that can't be done has failed. When several things fit, take the one that fits whole, and never something that a user couldn't see.
+
+This computer:
+It runs Os.Windows.
+It is Windows, and the commands are still run with a sh, one that comes with other programs. What to know there:
+- Programs are those of Windows. They know paths such as C:/some/folder, which is also how the variables above have them, and nothing like /c/some/folder or /tmp.
+- Only sh can start a script by its first line. A person in another terminal and any other program can't. So a command that is a script is a .cmd file which finds its script next to itself, for example with %~dp0, and hands everything on with %*. Its place has the whole name, with .cmd. That is also how a program that isn't sh has to start such a file: often only through the shell of Windows.
+- There are no signals, no file permissions as elsewhere, no Unix sockets, and "a" and "A" are the same file name. A file that is open can't be removed.
+- Text in a terminal isn't always UTF-8 by itself, so a program sets that for what it writes.
+- What is ended there is ended at once, and can't tidy up first. So what an app saves is safe as soon as it has said so.
+These commands are on it: python3, python
+These are not: 
+
+The spec:
+{"app":"split","pieces":[{"id":"main","kind":"app","does":"The terminal command split: it starts the right subcommand, keeps the payments in split.json, and says what went wrong.","made_with":"Python 3, only its standard library","uses":["paid","list","settle"],"linked":[],"has_to":[{"says":"The app is a command for the terminal called split. It shows who owes whom after a trip together.","from":["main.given:1","main.given:3"]},{"says":"The app is written in Python and runs with nothing installed but Python itself.","from":["main.given:3"]},{"says":"Everything is kept in one file, split.json, in the folder in which the command is used, not in the folder where the program is. No other file is left behind there after a command has ended.","from":["main.given:4"]},{"says":"When several split paid commands run at the same moment in the same folder, every payment that was answered as written down is in split.json afterwards, each exactly once and unmixed. They wait for each other, all of them are right, and they are kept in the order in which they were written.","from":["main.given:4"]},{"says":"split.json is replaced in one step, so that a command that is interrupted, or another that reads at the same moment, finds either the whole old content or the whole new content.","from":["main.given:4"]},{"says":"split paid, split list and split settle each start the piece of that name, with the words that come after it.","from":["main.given:6","main.given:7","main.given:8"]},{"says":"What goes wrong is written as one plain sentence to the error output, nothing is written to the normal output, and the command ends with 1. This is also so for an unknown subcommand and for missing or extra words, and no Python traceback is ever shown.","from":["main.given:11"]},{"says":"When split.json is there but is not valid JSON, is empty, or does not have the shape that this app writes, every one of the three subcommands leaves it byte for byte as it was, writes \"split.json can't be read, so nothing was changed.\" to the error output and ends with 1.","from":["main.given:12"]},{"says":"Amounts are kept and added up as whole cents, never as floating point numbers.","from":["main.given:10"]}],"outside":"FILES. This piece makes two files in the root folder of the app: split (no ending, executable, started with python3) and trip.py. The other pieces import only from trip.py, never from split. The file split imports command_paid.py, command_list.py and command_settle.py, which the pieces paid, list and settle make in the same root folder. COMMAND. split WORD [more words], where WORD is paid, list or settle. The file split calls the function run of the matching module with one argument, the list of strings after WORD, and gets back one string: the text for the normal output, lines separated by a newline, without a newline at the end. It writes that text and one newline to the normal output as UTF-8 and ends with 0. When run raises trip.Refused, it writes the sentence of it and one newline to the error output, nothing to the normal output, and ends with 1. split alone, split --help and split -h write a short help that names split paid, split list and split settle to the normal output and end with 0. Any other WORD gives the error \"There is no command called WORD.\" with the word as it was typed, and ends with 1. WHAT trip.py OFFERS. Refused: an exception made with one string, the full sentence to show. read_payments(): takes nothing, gives a list of payments, the first one first, and an empty list when split.json is not there, without making the file; raises Refused(\"split.json can't be read, so nothing was changed.\") when it can't be read or has another shape. add_payment(who, cents, what, for_names): who is a string, cents a whole number above zero, what a string, for_names a list of strings in the order typed, or None for everyone; it locks, reads, adds the payment at the end, and saves, all as one step; gives back nothing; raises the same Refused as read_payments when the file can't be read, and Refused(\"split.json can't be written, so nothing was written down.\") when saving fails. people(payments): takes such a list and gives a list of strings, everyone who ever paid or was named after --for, each once, sorted by name without regard to capitals, and by the exact spelling where that is equal. euros(cents): takes a whole number of cents of zero or more and gives a string with a point and always two decimals, without a currency sign or thousands separators, such as 3000 to \"30.00\" and 5 to \"0.05\". A PAYMENT is a dictionary with the keys who (string), cents (whole number above zero), what (string) and for (list of at least one string, or None for everyone). split.json is UTF-8 JSON: an object with the one key payments, which holds the list of these payments in the order they were written down, with null where for is None."},{"id":"paid","kind":"command","does":"Writes down that somebody paid an amount for something, for everyone or for the people named.","made_with":"Python 3, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"split paid Ana 30 pizza writes down that Ana paid 30 euros for pizza, for everyone.","from":["paid.given:1","paid.given:3","main.given:6"]},{"says":"split paid Ana 30 pizza --for Ben,Cleo writes down that Ana paid 30 euros for pizza, only for Ben and Cleo and not for Ana.","from":["paid.given:4"]},{"says":"It answers with what it wrote down: \"Ana paid 30.00 for pizza.\", and with --for Ben,Cleo \"Ana paid 30.00 for pizza (Ben, Cleo).\"","from":["paid.given:6"]},{"says":"It only answers after the payment has been saved. When several are written down at the same moment, all of them are kept and each gets its own answer.","from":["paid.given:6","main.given:4"]},{"says":"Whoever paid or was named after --for is part of the trip from then on. Nobody has to be added beforehand.","from":["paid.given:7"]},{"says":"An amount is more than zero and has two decimals at most: 12, 12.5 and 12.50 are fine and the last two mean the same. 0, 0.00, -5, 12.505, 12., .5, 1e3 and 12,50 are refused.","from":["paid.given:8"]},{"says":"An amount that is refused gives the error \"X is not an amount.\", with X exactly as it was typed, and nothing is written down.","from":["paid.given:10"]}],"outside":"FILE. This piece makes command_paid.py in the root folder, with the function run, which takes the list of words after paid and gives back the answer as one string without a newline at the end, or raises trip.Refused with the sentence to show. It uses add_payment, euros and Refused from trip.py. WORDS. split paid WHO AMOUNT WHAT... [--for NAMES]. WHO is one word, or several in quotes. AMOUNT is one or more of the digits 0 to 9, optionally followed by a point and one or two digits, and more than zero. WHAT is one or more words, joined with one space. NAMES is one word, or a quoted text, with commas between the names. --for comes after WHAT, nothing comes after NAMES, and --for=NAMES means the same. In names and in WHAT, spaces and line breaks at the ends are taken off, and those in the middle become one space. A name given twice after --for counts once, at its first place. Names are the same only when they are spelled the same, capitals included. WRITES. One payment through add_payment, then on the normal output \"WHO paid AMOUNT for WHAT.\" or, with --for, \"WHO paid AMOUNT for WHAT (NAME, NAME).\", with the amount as euros gives it and the names in the order typed; ends with 0. REFUSES, checked in this order, each on the error output, ending with 1 and with nothing written down: a word starting with -- that is not --for gives \"There is no option called WORD.\"; WHO, AMOUNT or WHAT missing or WHAT empty gives \"Say who paid, how much and for what, like: split paid Ana 30 pizza\"; a WHO that is empty or has a comma in it gives \"A name can't be empty or have a comma in it.\"; a wrong amount gives \"AMOUNT is not an amount.\"; --for without names, with an empty name between or after commas, given twice, or with more words after the names gives \"Say for whom after --for, with only commas between the names, like: --for Ben,Cleo\". The sentences of trip.py for a split.json that can't be read or written are passed on unchanged."},{"id":"list","kind":"command","does":"Shows every payment so far and the sum of them.","made_with":"Python 3, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"split list shows every payment on a line of its own, in the order in which they were written down, the first one first, like \"Ana 30.00 pizza\".","from":["list.given:1","list.given:3","main.given:7"]},{"says":"When a payment was not for everyone, the names come after it in parentheses, with a comma and a space between them, in the order typed: \"Ana 30.00 pizza (Ben, Cleo)\".","from":["list.given:4"]},{"says":"The last line is the sum of all payments, those for only some people included: \"Together 30.00\".","from":["list.given:5"]},{"says":"When there is no payment yet, the only output is \"Nothing was paid yet.\", without a line for the sum, and the command ends with 0.","from":["list.given:7"]}],"outside":"FILE. This piece makes command_list.py in the root folder, with the function run, which takes the list of words after list and gives back the whole output as one string, lines separated by a newline, without a newline at the end, or raises trip.Refused. It uses read_payments, euros and Refused from trip.py. WORDS. split list, with nothing after it. READS. The payments through read_payments. It writes no file and does not make split.json. WRITES. For each payment \"WHO AMOUNT WHAT\", followed by \" (NAME, NAME)\" when the payment has a list of names, then \"Together SUM\" as the last line, amounts as euros gives them; or only \"Nothing was paid yet.\"; ends with 0. REFUSES on the error output, ending with 1: any word after list gives \"split list takes nothing after it.\"; the sentence of trip.py for a split.json that can't be read is passed on unchanged."},{"id":"settle","kind":"command","does":"Says who gives how much to whom so that everyone has paid the same for what was for them.","made_with":"Python 3, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"split settle says who gives how much to whom, each on a line of its own, like \"Ben gives Ana 10.00\". After these gifts, everyone has paid exactly their shares of the payments that were for them.","from":["settle.given:1","settle.given:3","main.given:8"]},{"says":"A payment for everyone is shared among all people who are in the trip at the time of settling, also those who came in after that payment, and the one who paid it.","from":["settle.given:5"]},{"says":"Each payment is shared by itself. When it can't be shared evenly, the cents that are left go one each to the first people by name among those it was for: their share is one cent higher.","from":["settle.given:6"]},{"says":"The shares of a payment add up to exactly that payment, and what is given adds up to exactly what is owed, to the cent.","from":["main.given:10","settle.given:6"]},{"says":"There are never more lines than the number of people in the trip minus one.","from":["settle.given:7"]},{"says":"When nobody owes anything, also when nothing was paid yet, the only output is \"Nobody owes anything.\", and the command ends with 0.","from":["settle.given:8"]}],"outside":"FILE. This piece makes command_settle.py in the root folder, with the function run, which takes the list of words after settle and gives back the whole output as one string, lines separated by a newline, without a newline at the end, or raises trip.Refused. It uses read_payments, people, euros and Refused from trip.py. WORDS. split settle, with nothing after it. READS. The payments through read_payments. It writes no file and does not make split.json. HOW IT IS WORKED OUT. By name always means the order that people gives. For each payment, the people it was for are the names in it, or everyone in the trip when it has none; each gets the whole cents of the amount divided by their number, and the cents left over go one each to the first of them by name. What somebody paid minus all their shares is what they get back, or owe when it is below zero. Then the first by name who still owes gives to the first by name who still gets something back, as much as both allow, and this repeats until nobody owes anything. The lines are in that order. WRITES. \"GIVER gives RECEIVER AMOUNT\" for each, amounts as euros gives them, never 0.00 and never somebody to themselves; or only \"Nobody owes anything.\"; ends with 0. REFUSES on the error output, ending with 1: any word after settle gives \"split settle takes nothing after it.\"; the sentence of trip.py for a split.json that can't be read is passed on unchanged."}],"remembers":[{"thing":"payment","has":[{"name":"who","is":"text, the name of the person who paid","rule":"not empty, no comma"},{"name":"cents","is":"whole number, the amount in cents","rule":"more than zero"},{"name":"what","is":"text, what was paid for","rule":"not empty"},{"name":"for","is":"list of names in the order typed, or null for everyone","rule":"when it is a list, it has at least one name, no name twice, and no name that is empty or has a comma"}],"from":["main.given:4","main.given:10","paid.given:3","paid.given:4","paid.given:8"]},{"thing":"person","has":[{"name":"name","is":"text","rule":"not kept separately: everyone who ever paid or was named after --for, each once"}],"from":["paid.given:7"]}],"always":[{"says":"Amounts are in euros and cents. They are shown with a point and two decimals and without a currency sign, like 30.00.","for":["main","paid","list","settle"],"from":["main.given:10","paid.given:6","list.given:3"]},{"says":"A cent is never lost and never made up: all calculations are done in whole cents.","for":["main","paid","list","settle"],"from":["main.given:10"]},{"says":"What goes wrong is said in one plain sentence on the error output, with nothing on the normal output, and the command ends with 1.","for":["main","paid","list","settle"],"from":["main.given:11"]},{"says":"When split.json can't be read, nothing is changed in it, and the error says \"split.json can't be read, so nothing was changed.\"","for":["main","paid","list","settle"],"from":["main.given:12"]},{"says":"Only Python's standard library is used.","for":["main","paid","list","settle"],"from":["main.given:3"]}],"runs":{"development":[{"says":"It is run in the terminal with Python alone. Nothing else is installed.","from":["main.given:3"]}],"production":[{"says":"It is run as the terminal command split, with Python alone, in the folder where split.json is or will be kept.","from":["main.given:3","main.given:4"]}],"checking":[],"code":[{"says":"The whole app is written in Python and imports nothing but Python's standard library and its own files","uses":true,"from":["main.given:3"]}],"secrets":[]},"programs":["python3","python"],"examples":[{"says":"In an empty folder, split paid Ana 30 pizza answers \"Ana paid 30.00 for pizza.\" and ends with 0. split list then shows \"Ana 30.00 pizza\" and as its last line \"Together 30.00\".","piece":"paid","from":["paid.given:3","paid.given:6","list.given:3","list.given:5"]},{"says":"In an empty folder, split paid Ana ten pizza writes \"ten is not an amount.\" to the error output and nothing to the normal output, ends with 1, and nothing is written down: split list then says \"Nothing was paid yet.\"","piece":"paid","from":["paid.given:10","list.given:7"]},{"says":"In an empty folder, after split paid Ana 30 pizza --for Ben,Cleo, split list shows \"Ana 30.00 pizza (Ben, Cleo)\" and then \"Together 30.00\".","piece":"list","from":["paid.given:4","list.given:4","list.given:5"]},{"says":"Ben and Cleo paid nothing but are in the trip because of an earlier payment for them, and Ana paid 30 for everyone: Ben and Cleo each give Ana their share. With split paid Ana 6 taxi --for Ben,Cleo and then split paid Ana 30 pizza in an empty folder, their share is 3.00 of the taxi and 10.00 of the pizza, so split settle shows \"Ben gives Ana 13.00\" and then \"Cleo gives Ana 13.00\".","piece":"settle","from":["settle.given:10"]},{"says":"In an empty folder, after split paid Ana 10 pizza --for Ana,Ben,Cleo, split settle shows \"Ben gives Ana 3.33\" and then \"Cleo gives Ana 3.33\". Ana's own share is 3.34, because Ana is first by name.","piece":"settle","from":["settle.given:11","settle.given:6"]}],"to_look_at":[{"says":"The sentences for what goes wrong are plain and tell somebody who is not a programmer what to do.","piece":"main","from":["main.given:11"]}],"chosen":["Most Linux and Mac computers already have another command called split. Yours keeps its name but does not replace that one, so it is started by its path, like ./split, unless you put it first yourself","A payment that was written down can't be changed or taken back with a command","Names count as the same person only when spelled the same, so Ana and ana are two people","Each payment is shared by itself, so the first people by name can pay a cent more several times","The first by name who owes gives to the first by name who gets something back","A payment with --for always shows its names, even when they are everyone in the trip","With --for, the answer is \"Ana paid 30.00 for pizza (Ben, Cleo).\"","A decimal comma, like 12,50, is refused","What was paid for can be several words without quotes, and --for comes last","An option that does not exist, like a mistyped --for, is refused instead of becoming part of what was paid for","split settle says \"Nobody owes anything.\" when nothing was paid yet","split alone shows a short help","The exact words of the errors that you did not write yourself"]}
+
+This is the tester as it is:
+=== FILE tester.json
+{"setup":[],"run":"python3 tester.py","steps":"A check has \"steps\": a list of steps, done one after the other. The first step that goes wrong ends the check. A step is a JSON object with exactly one of these keys, which says what it does: \"run\", \"write\", \"file\", \"files\", \"protect\", \"together\", \"repeat\". Any key that is not described here makes the check unusable.\n\nFOLDERS AND USERS. Every check starts with nothing: all of its folders are new and empty, and no other check sees them. The steps run, write, file, files and protect happen in one folder, which these two optional keys choose:\n- \"who\": \"Ana\" is the user who does the step. Every user has a folder of their own, apart from the others. Without \"who\" it is one more user, always the same one.\n- \"in\": \"trip\" is a folder with this name that all users of the check share. It is made when it is not there. With \"in\", \"who\" makes no difference. \"trip/day one\" is a folder inside of trip.\n\nWORDS IN BRACES, in any text of a step:\n- {n} is a short word of small letters, different for every check and the same all through one.\n- {i} is the number of the round inside of \"repeat\", starting with 1.\n- {name} is what an earlier step kept under that name with \"keep\".\nAny other single word in braces makes the check unusable. Braces with something else in them, as in JSON, stay as they are. The app has no secrets, so there is no word for one.\n\n1. RUN: use the command split and look at what it answers.\n{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\", \"--for\", \"Ben,Cleo\"], \"ends\": 0, \"out\": \"Ana paid 30.00 for pizza (Ben, Cleo).\", \"err\": \"\"}\n- \"run\": the words after split, each handed over exactly as it is, as if it was in quotes: \"Ana Maria\" is one word, \"\" is an empty word, \"a\\nb\" has a line break in it. [] is split alone.\n- \"ends\": the number that the command has to end with. Without it, it has to be 0, so a command that should be refused needs \"ends\": 1. \"any\" allows every number.\n- \"out\": what the normal output has to be, see TEXTS. Without it, it is not looked at.\n- \"err\": the same for the error output.\n- \"keep\": \"answer\" keeps the normal output, without its last line break, for later steps as {answer}. {\"name\": \"sum\", \"after\": \"Together \", \"before\": \" euros\"} keeps only what stands after the first \"after\" and before the next \"before\"; each of the two can be left out, and one that is given but not found fails the step. A name is made of letters, digits and _, starts with a letter, and is not n or i.\n- \"stop_after\": 40 interrupts the command by force when it still runs 40 milliseconds after its start. It can be a text, so \"{i}0\" in a repeat tries 10, 20, 30 and so on. When the command has ended before that, nothing is interrupted. With it, \"ends\" is \"any\" when it is not given.\nThe step waits until the command has ended. One that still runs after 30 seconds is stopped, and the step has failed. When the command has ended, everything it does is done, so the steps that look at files look once, right away.\n\nTEXTS. \"out\" and \"err\" are read as UTF-8, and the line breaks of Windows count as ordinary ones. What is expected is either a text, which means the same as {\"is\": text}, or an object with one or more of these, all of which have to be true:\n- \"is\": \"Ana 30.00 pizza\\nTogether 30.00\" - the whole output is exactly this and one line break after it. Write it without that last line break. \"\" means that nothing at all was written.\n- \"is_not\": \"{answer}\" - the whole output is something else than this, for example than before.\n- \"one_of\": [\"Nothing was paid yet.\", \"Ana 30.00 pizza\\nTogether 30.00\"] - the whole output is exactly one of these, each meant as in \"is\".\n- \"has\": [\"split paid\", \"split list\"] - each of these is somewhere in it, capitals included.\n- \"hasnt\": [\"Traceback\"] - none of these is anywhere in it.\n- \"has_lines\": [\"Ana 30.00 pizza\", \"Ben 5.00 taxi\"] - each of these is a whole line of it, and they come in this order. Other lines may be before, between and after them.\n- \"lines_any_order\": [\"Ana 30.00 pizza\", \"Ben 5.00 taxi\", \"Together 35.00\"] - it has exactly these lines and no others, each as often as it is here, in any order.\n- \"last_line\": \"Together 35.00\" - its last line is exactly this.\n- \"line_count\": 3 - it has this many lines.\n- \"times\": [{\"text\": \"pizza\", \"count\": 1}] - each text is in it exactly this many times.\n\n2. WRITE: put a file into the folder, as a user could do with an editor, for example a damaged split.json.\n{\"write\": \"split.json\", \"text\": \"{\\\"payments\\\": 5}\"}\n- \"write\": the name of the file. What was in it before is replaced. A name such as \"split.json/x\" also makes the folder split.json.\n- \"text\": all that is in it, as UTF-8, with nothing added. \"\" makes an empty file.\n- \"hex\": \"fffe00\" instead of \"text\" gives the bytes themselves, for what is not valid text. Exactly one of the two is needed.\n\n3. FILE: look at one file.\n{\"file\": \"split.json\", \"json\": {\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": null}]}}\n- \"file\": its name. The file has to be there.\n- \"there\": false - instead, nothing with this name may be there. No other look goes with it.\n- \"json\": the file is valid UTF-8 JSON with exactly this value: the same keys, no others, lists in the same order. The order of keys and the spaces between them make no difference. 3000 and 3000.0 are different, and so are 1 and true.\n- \"any_order\": true - with \"json\": the payments in the list \"payments\" can be in any order. The names in \"for\" still have to be in their order.\n- \"keep\": \"before\" keeps the bytes of the file under this name, only for the next two. They can't be used in braces.\n- \"same_as\": \"before\" - the file is byte for byte what was kept under this name.\n- \"not_same_as\": \"before\" - it is not.\n- \"beside_program\": true - looks in the folder where the program split itself is, instead of a folder of the check. {\"file\": \"split.json\", \"beside_program\": true, \"there\": false} finds out that nothing was saved there.\n\n4. FILES: look at everything that is in the folder.\n{\"files\": [\"split.json\"]}\nThe folder has exactly these files and folders directly in it, hidden ones too, in any order. The name of a folder ends with /. [] means that it is empty.\n\n5. PROTECT: make it impossible to save in the folder.\n{\"protect\": true}\nFrom then on nobody can make, replace or remove files in this folder, while the files in it can still be read. false makes it an ordinary folder again.\n\n6. TOGETHER: do several things at the very same moment.\n{\"together\": [{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\"], \"out\": \"Ana paid 30.00 for pizza.\"}, {\"run\": [\"paid\", \"Ben\", \"5\", \"taxi\"], \"out\": \"Ben paid 5.00 for taxi.\"}], \"out\": {\"line_count\": 2}}\n- \"together\": 2 to 20 steps of any kind, all started at once. Each has to go right by itself. The step ends when all of them have ended. Commands that are to meet in one folder need the same user or the same \"in\". A repeat in here does its own steps one after the other, at the same time as the rest.\n- \"out\": looks at the normal outputs of all commands in it as one text, see TEXTS. They are put after each other in the order in which the steps are written here, not in the order in which they ended.\nLook at what is left of it all with the steps that follow, for example split list with \"lines_any_order\" and \"last_line\".\n\n7. REPEAT: do some steps several times.\n{\"repeat\": 8, \"steps\": [{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\"], \"in\": \"round{i}\"}, {\"run\": [\"paid\", \"Ben\", \"5\", \"taxi\"], \"in\": \"round{i}\", \"stop_after\": \"{i}0\"}, {\"run\": [\"list\"], \"in\": \"round{i}\", \"out\": {\"one_of\": [\"Ana 30.00 pizza\\nTogether 30.00\", \"Ana 30.00 pizza\\nBen 5.00 taxi\\nTogether 35.00\"]}}]}\n- \"repeat\": how many times, 1 to 100.\n- \"steps\": the steps of one round, of any kind. {i} is the number of the round; in a repeat inside of a repeat, it is that of the inner one.\n\nA whole check has 2 minutes. The app does not keep running between commands, so there is no step that starts it again: every run starts it anew. It shows only text, so there are no pictures: a check with \"look\": true gives its text in \"seen\", which has the last 2000 letters of all that was typed and answered. In the results, \"step\" is the number of the step in the check, starting with 1."}
+=== FILE .gitignore
+__pycache__/
+=== FILE tester.py
+"""Tries the command split from outside, with the checks in $GIVEN_CHECKS."""
+
+import json
+import os
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from string import ascii_lowercase
+
+from app import App
+from attempt import Attempt
+from steps import understand
+from trouble import Broken, Trouble, Unusable
+
+AT_ONCE = 6
+SEEN_LETTERS = 2000
+
+
+def short_word(number):
+    """A word of fixed length, so that none is a part of another."""
+    letters = ""
+    for _ in range(3):
+        number, rest = divmod(number, len(ascii_lowercase))
+        letters = ascii_lowercase[rest] + letters
+    return "q" + letters
+
+
+def try_check(app, check, word, folder):
+    result = {"id": check["id"], "ok": False}
+    attempt = Attempt(app, word, folder)
+    number = 1
+    try:
+        steps = check.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise Unusable('a check needs a list of "steps" with at least one step')
+        for number, step in enumerate(steps, 1):
+            understand(step)
+        for number, step in enumerate(steps, 1):
+            attempt.do(step, {})
+        result["ok"] = True
+    except Trouble as trouble:
+        result.update(step=number, why=str(trouble))
+        if isinstance(trouble, Unusable):
+            result["unusable"] = True
+        if isinstance(trouble, Broken):
+            result["broken"] = True
+    except Exception as error:
+        result.update(step=number, why=f"{type(error).__name__}: {error}", broken=True)
+    finally:
+        attempt.tidy()
+    result["seen"] = "\n".join(attempt.seen)[-SEEN_LETTERS:]
+    return result
+
+
+def summary(result):
+    if result["ok"]:
+        return f"{result['id']}: ok"
+    return f"{result['id']}: failed, {result['why']}"
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    given = json.loads(Path(os.environ["GIVEN_CHECKS"]).read_text(encoding="utf-8"))
+    results_path = Path(os.environ["GIVEN_RESULTS"])
+    checks = given["checks"]
+    results = [
+        {"id": check["id"], "ok": False, "why": "the tester ended before this check did", "broken": True}
+        for check in checks
+    ]
+
+    def save():
+        results_path.write_text(json.dumps({"results": results}, indent=2), encoding="utf-8")
+
+    save()
+    app = App(given["places"], given.get("opens"), stand_in=bool(os.environ.get("GIVEN_NOTHING")))
+    with tempfile.TemporaryDirectory(prefix="split-", ignore_cleanup_errors=True) as scratch:
+        base = Path(scratch).resolve()
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            print(f"ready to try {len(checks)} checks", flush=True)
+            numbers = {
+                pool.submit(try_check, app, check, short_word(number), base / str(number)): number
+                for number, check in enumerate(checks)
+            }
+            for future in as_completed(numbers):
+                number = numbers[future]
+                try:
+                    results[number] = future.result()
+                except Exception as error:
+                    results[number]["why"] = f"{type(error).__name__}: {error}"
+                save()
+                print(summary(results[number]), flush=True)
+
+
+if __name__ == "__main__":
+    main()
+=== FILE trouble.py
+"""The ways in which a check can end without being right."""
+
+
+class Trouble(Exception):
+    pass
+
+
+class Failed(Trouble):
+    """The app did something else than expected."""
+
+
+class Unusable(Trouble):
+    """The step can't be understood."""
+
+
+class Broken(Trouble):
+    """The tester could not do its part."""
+=== FILE app.py
+"""Starts the command split the way a terminal does."""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+from trouble import Broken, Failed, Unusable
+
+TIDY_SECONDS = 10
+
+# The app has to choose UTF-8 by itself, and has no business knowing that it is tested.
+ENVIRONMENT = {
+    name: value
+    for name, value in os.environ.items()
+    if name not in ("PYTHONUTF8", "PYTHONIOENCODING") and not name.startswith("GIVEN_")
+}
+
+
+class App:
+    def __init__(self, places, opens, stand_in):
+        place = next((place for place in places if opens in (place["name"], place["at"])), places[0])
+        self.path = Path(os.path.abspath(place["at"]))
+        self.stand_in = stand_in
+
+    @property
+    def folder(self):
+        return self.path.parent
+
+    def use(self, words, folder, seconds):
+        """Gives the normal output, the error output and the exit code, which is None if time ran out."""
+        try:
+            process = subprocess.Popen(
+                self._command(words),
+                cwd=folder,
+                env=ENVIRONMENT,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise Failed(f"expected split to start, but it could not be started: {error}") from error
+        except ValueError as error:
+            raise Unusable(f"these words can't be handed to a command: {error}") from error
+
+        try:
+            out, err = process.communicate(timeout=seconds)
+            code = process.returncode
+        except subprocess.TimeoutExpired:
+            end_with_children(process)
+            try:
+                out, err = process.communicate(timeout=TIDY_SECONDS)
+            except subprocess.TimeoutExpired:
+                raise Failed("expected split to be gone after it was stopped, but it still runs") from None
+            code = None
+        return as_text(out), as_text(err), code
+
+    def _command(self, words):
+        if self.stand_in:
+            return [sys.executable, "-c", "print('OK')", *words]
+        if self.path.suffix.lower() not in (".cmd", ".bat"):
+            return [str(self.path), *words]
+        if any("\n" in word or "\r" in word for word in words):
+            # cmd.exe cuts a command off at a line break, so this starts what the .cmd file starts.
+            script = self.path.with_suffix("")
+            if not script.is_file():
+                raise Broken(f"a line break can't be handed to {self.path.name}, and {script} is not there")
+            return [sys.executable, str(script), *words]
+        line = " ".join(quote_for_cmd(word) for word in [str(self.path), *words])
+        return f'cmd.exe /d /e:on /v:off /s /c "{line}"'
+
+
+def quote_for_cmd(word):
+    """Quotes a word so that both cmd.exe and the program behind a .cmd file read it unchanged."""
+    word = re.sub(r'(\\+)("|\Z)', r"\1\1\2", word)
+    word = word.replace('"', '""')
+    # The empty piece of %cd% keeps cmd.exe from seeing a variable between two percent signs.
+    word = word.replace("%", "%%cd:~,%")
+    return f'"{word}"'
+
+
+def end_with_children(process):
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            capture_output=True,
+            timeout=TIDY_SECONDS,
+        )
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def as_text(output):
+    return output.decode("utf-8", errors="backslashreplace").replace("\r\n", "\n")
+=== FILE steps.py
+"""What a step can look like, and what can be expected of a text."""
+
+import json
+import re
+
+from trouble import Failed, Unusable
+
+NAME = re.compile(r"[A-Za-z]\w*")
+RESERVED_NAMES = ("n", "i")
+
+
+def show(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+def is_text(value):
+    return isinstance(value, str)
+
+
+def is_filled_text(value):
+    return is_text(value) and value != ""
+
+
+def is_bool(value):
+    return isinstance(value, bool)
+
+
+def is_count(value):
+    return isinstance(value, int) and not is_bool(value) and value >= 0
+
+
+def is_list_of(is_item, least=0, most=None):
+    def test(value):
+        return (
+            isinstance(value, list)
+            and len(value) >= least
+            and (most is None or len(value) <= most)
+            and all(is_item(item) for item in value)
+        )
+
+    return test
+
+
+def is_name(value):
+    return is_text(value) and NAME.fullmatch(value) is not None and value not in RESERVED_NAMES
+
+
+def is_kept_part(value):
+    if not isinstance(value, dict):
+        return is_name(value)
+    return (
+        is_name(value.get("name"))
+        and value.keys() <= {"name", "after", "before"}
+        and all(is_filled_text(text) for text in value.values())
+    )
+
+
+def is_hex(value):
+    try:
+        bytes.fromhex(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def is_text_count(value):
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"text", "count"}
+        and is_filled_text(value["text"])
+        and is_count(value["count"])
+    )
+
+
+def whole(text):
+    return text + "\n" if text else ""
+
+
+def lines_of(text):
+    return text.removesuffix("\n").split("\n") if text else []
+
+
+def has_lines(text, wanted):
+    remaining = iter(lines_of(text))
+    return all(line in remaining for line in wanted)
+
+
+# For each way to look at a text: how it is said, what can be given, and the look itself.
+WAYS = {
+    "is": ("be exactly", is_text, lambda text, wanted: text == whole(wanted)),
+    "is_not": ("be something else than", is_text, lambda text, wanted: text != whole(wanted)),
+    "one_of": (
+        "be exactly one of",
+        is_list_of(is_text, least=1),
+        lambda text, wanted: text in [whole(one) for one in wanted],
+    ),
+    "has": (
+        "have in it",
+        is_list_of(is_filled_text, least=1),
+        lambda text, wanted: all(part in text for part in wanted),
+    ),
+    "hasnt": (
+        "have none of these in it:",
+        is_list_of(is_filled_text, least=1),
+        lambda text, wanted: not any(part in text for part in wanted),
+    ),
+    "has_lines": ("have these lines in this order:", is_list_of(is_text, least=1), has_lines),
+    "lines_any_order": (
+        "have exactly these lines in any order:",
+        is_list_of(is_text, least=1),
+        lambda text, wanted: sorted(text.split("\n")) == sorted([*wanted, ""]),
+    ),
+    "last_line": (
+        "have as its last line",
+        is_text,
+        lambda text, wanted: lines_of(text)[-1:] == [wanted],
+    ),
+    "line_count": (
+        "have this number of lines:",
+        is_count,
+        lambda text, wanted: len(lines_of(text)) == wanted,
+    ),
+    "times": (
+        "have these texts this many times:",
+        is_list_of(is_text_count, least=1),
+        lambda text, wanted: all(text.count(one["text"]) == one["count"] for one in wanted),
+    ),
+}
+
+
+def is_expected(value):
+    if not isinstance(value, dict):
+        return is_text(value)
+    return bool(value) and all(way in WAYS and WAYS[way][1](wanted) for way, wanted in value.items())
+
+
+def check_text(name, text, expected):
+    if isinstance(expected, str):
+        expected = {"is": expected}
+    for way, wanted in expected.items():
+        said, _, test = WAYS[way]
+        if not test(text, wanted):
+            raise Failed(f"expected {name} to {said} {show(wanted)}, but it was {show(text)}")
+
+
+WHERE = {"who": is_filled_text, "in": is_filled_text}
+IS_STEP = is_list_of(lambda value: isinstance(value, dict), least=1)
+
+# For each kind of step: the keys it can have, and what can be given for them.
+STEPS = {
+    "run": {
+        **WHERE,
+        "run": is_list_of(is_text),
+        "ends": lambda value: value == "any" or is_count(value),
+        "out": is_expected,
+        "err": is_expected,
+        "keep": is_kept_part,
+        "stop_after": lambda value: is_filled_text(value) or is_count(value),
+    },
+    "write": {**WHERE, "write": is_filled_text, "text": is_text, "hex": is_hex},
+    "file": {
+        **WHERE,
+        "file": is_filled_text,
+        "there": is_bool,
+        "json": lambda value: True,
+        "any_order": is_bool,
+        "keep": is_name,
+        "same_as": is_name,
+        "not_same_as": is_name,
+        "beside_program": is_bool,
+    },
+    "files": {**WHERE, "files": is_list_of(is_filled_text)},
+    "protect": {**WHERE, "protect": is_bool},
+    "together": {
+        "together": is_list_of(lambda value: isinstance(value, dict), least=2, most=20),
+        "out": is_expected,
+    },
+    "repeat": {"repeat": lambda value: is_count(value) and 1 <= value <= 100, "steps": IS_STEP},
+}
+
+
+def kind_of(step):
+    kinds = [kind for kind in STEPS if kind in step]
+    if len(kinds) != 1:
+        raise Unusable(f"a step needs exactly one of {', '.join(STEPS)}, but this is {show(step)}")
+    return kinds[0]
+
+
+def understand(step):
+    """Raises Unusable unless the step, with all steps inside of it, is one that can be done."""
+    if not isinstance(step, dict):
+        raise Unusable(f"a step is an object, but this is {show(step)}")
+    kind = kind_of(step)
+    allowed = STEPS[kind]
+    for key, value in step.items():
+        if key not in allowed:
+            raise Unusable(f'a step with "{kind}" has no "{key}"')
+        if not allowed[key](value):
+            raise Unusable(f'"{key}" in a step with "{kind}" can\'t be {show(value)}')
+
+    if kind == "write" and ("text" in step) == ("hex" in step):
+        raise Unusable('a step with "write" needs either "text" or "hex"')
+    if kind == "file":
+        looks = step.keys() & {"json", "keep", "same_as", "not_same_as"}
+        if step.get("there") is False and looks:
+            raise Unusable("a file that is not there can't be looked at")
+        if "any_order" in step and "json" not in step:
+            raise Unusable('"any_order" needs "json"')
+    if kind == "repeat" and "steps" not in step:
+        raise Unusable('a step with "repeat" needs "steps"')
+
+    for inner in step.get("together", []) + step.get("steps", []):
+        understand(inner)
+=== FILE attempt.py
+"""Does the steps of one check."""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+
+from steps import check_text, kind_of, show
+from trouble import Broken, Failed, Trouble, Unusable
+
+CHECK_SECONDS = 120
+COMMAND_SECONDS = 30
+TIDY_SECONDS = 10
+WORD_IN_BRACES = re.compile(r"\{([A-Za-z]\w*)\}")
+EVERYONE = "*S-1-1-0"
+
+
+class Attempt:
+    def __init__(self, app, word, folder):
+        self.app = app
+        self.base = folder
+        self.seen = []
+        self.kept = {"n": word}
+        self.kept_files = {}
+        self.users = {}
+        self.users_lock = threading.Lock()
+        self.protected = set()
+        self.deadline = time.monotonic() + CHECK_SECONDS
+
+    def do(self, step, words):
+        """Does one step and gives back the normal output of all commands in it."""
+        if time.monotonic() > self.deadline:
+            raise Failed(f"expected the check to end within {CHECK_SECONDS} seconds, but it took longer")
+        filled = {
+            key: value if key in ("together", "steps") else self._fill(value, words)
+            for key, value in step.items()
+        }
+        return getattr(self, f"_do_{kind_of(step)}")(filled, words)
+
+    def tidy(self):
+        for folder in self.protected:
+            with suppress(OSError, subprocess.SubprocessError):
+                set_protected(folder, False)
+
+    def _fill(self, value, words):
+        if isinstance(value, list):
+            return [self._fill(item, words) for item in value]
+        if isinstance(value, dict):
+            return {key: self._fill(item, words) for key, item in value.items()}
+        if not isinstance(value, str):
+            return value
+
+        def word(match):
+            name = match[1]
+            if name in words:
+                return words[name]
+            if name in self.kept:
+                return self.kept[name]
+            raise Unusable(f"nothing was kept as {match[0]}")
+
+        return WORD_IN_BRACES.sub(word, value)
+
+    def _folder(self, step):
+        if "in" in step:
+            folder = inside(self.base / "shared", step["in"])
+        else:
+            with self.users_lock:
+                number = self.users.setdefault(step.get("who"), len(self.users))
+            folder = self.base / "own" / str(number)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def _do_run(self, step, words):
+        stop_after = step.get("stop_after")
+        seconds = COMMAND_SECONDS if stop_after is None else milliseconds(stop_after) / 1000
+        seconds = min(seconds, max(0, self.deadline - time.monotonic()))
+        out, err, code = self.app.use(step["run"], self._folder(step), seconds)
+        ending = "was stopped" if code is None else f"ended with {code}"
+        self.seen.append(f"$ {shlex.join(['split', *step['run']])}\n{out}{err}({ending})")
+
+        if code is None and stop_after is None:
+            raise Failed(f"expected the command to end by itself, but it still ran after {seconds:.0f} seconds")
+        ends = step.get("ends", 0 if stop_after is None else "any")
+        if ends != "any" and code != ends:
+            raise Failed(
+                f"expected the command to end with {ends}, but it {ending}, "
+                f"with {show(out)} on the normal output and {show(err)} on the error output"
+            )
+        if "out" in step:
+            check_text("the normal output", out, step["out"])
+        if "err" in step:
+            check_text("the error output", err, step["err"])
+        if "keep" in step:
+            self._keep(out.removesuffix("\n"), step["keep"])
+        return out
+
+    def _keep(self, text, keep):
+        if isinstance(keep, str):
+            keep = {"name": keep}
+        if "after" in keep:
+            _, found, text = text.partition(keep["after"])
+            if not found:
+                raise Failed(f"expected {show(keep['after'])} in the normal output, but it was not there")
+        if "before" in keep:
+            text, found, _ = text.partition(keep["before"])
+            if not found:
+                raise Failed(f"expected {show(keep['before'])} in the normal output, but it was not there")
+        self.kept[keep["name"]] = text
+
+    def _do_write(self, step, words):
+        path = inside(self._folder(step), step["write"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes.fromhex(step["hex"]) if "hex" in step else step["text"].encode("utf-8"))
+        return ""
+
+    def _do_file(self, step, words):
+        name = step["file"]
+        folder = self.app.folder if step.get("beside_program") else self._folder(step)
+        path = inside(folder, name)
+        if not step.get("there", True):
+            if path.exists():
+                raise Failed(f"expected no {name}, but it is there")
+            return ""
+        if not path.is_file():
+            raise Failed(f"expected a file {name}, but it is not there")
+
+        data = path.read_bytes()
+        text = data.decode("utf-8", errors="backslashreplace")
+        self.seen.append(f"{name}:\n{text}")
+        if "json" in step:
+            check_json(name, data, step["json"], step.get("any_order", False))
+        if "same_as" in step and data != self._kept_file(step["same_as"]):
+            before = self._kept_file(step["same_as"]).decode("utf-8", errors="backslashreplace")
+            raise Failed(f"expected {name} to be unchanged, {show(before)}, but it was {show(text)}")
+        if "not_same_as" in step and data == self._kept_file(step["not_same_as"]):
+            raise Failed(f"expected {name} to have changed, but it was still {show(text)}")
+        if "keep" in step:
+            self.kept_files[step["keep"]] = data
+        return ""
+
+    def _kept_file(self, name):
+        if name not in self.kept_files:
+            raise Unusable(f"no file was kept as {show(name)}")
+        return self.kept_files[name]
+
+    def _do_files(self, step, words):
+        found = sorted(
+            entry.name + "/" if entry.is_dir() else entry.name for entry in self._folder(step).iterdir()
+        )
+        wanted = sorted(step["files"])
+        self.seen.append(f"files in the folder: {show(found)}")
+        if found != wanted:
+            raise Failed(f"expected exactly {show(wanted)} in the folder, but there was {show(found)}")
+        return ""
+
+    def _do_protect(self, step, words):
+        folder = self._folder(step)
+        if not step["protect"]:
+            set_protected(folder, False)
+            self.protected.discard(folder)
+            return ""
+        self.protected.add(folder)
+        set_protected(folder, True)
+        probe = folder / "probe"
+        try:
+            probe.touch()
+        except PermissionError:
+            return ""
+        probe.unlink()
+        raise Broken("the folder could not be protected, because this user may write everywhere")
+
+    def _do_together(self, step, words):
+        steps = step["together"]
+        start = threading.Barrier(len(steps))
+
+        def do_one(inner):
+            start.wait(TIDY_SECONDS)
+            return self.do(inner, words)
+
+        with ThreadPoolExecutor(len(steps)) as pool:
+            futures = [pool.submit(do_one, inner) for inner in steps]
+        outputs = []
+        for number, future in enumerate(futures, 1):
+            try:
+                outputs.append(future.result())
+            except Trouble as trouble:
+                raise type(trouble)(f"step {number} of those done together: {trouble}") from trouble
+        out = "".join(outputs)
+        if "out" in step:
+            check_text("the normal output of all of them", out, step["out"])
+        return out
+
+    def _do_repeat(self, step, words):
+        outputs = []
+        for turn in range(1, step["repeat"] + 1):
+            for number, inner in enumerate(step["steps"], 1):
+                try:
+                    outputs.append(self.do(inner, {**words, "i": str(turn)}))
+                except Trouble as trouble:
+                    raise type(trouble)(f"round {turn}, step {number}: {trouble}") from trouble
+        return "".join(outputs)
+
+
+def inside(folder, name):
+    path = (folder / name).resolve()
+    if not path.is_relative_to(folder.resolve()):
+        raise Unusable(f"{show(name)} is outside of the folder")
+    return path
+
+
+def milliseconds(value):
+    text = str(value)
+    if not (text.isascii() and text.isdecimal()):
+        raise Unusable(f'"stop_after" is a whole number of milliseconds, not {show(value)}')
+    return int(text)
+
+
+def check_json(name, data, wanted, any_order):
+    text = data.decode("utf-8", errors="backslashreplace")
+    try:
+        found = json.loads(data.decode("utf-8"))
+    except ValueError as error:
+        raise Failed(f"expected {name} to be valid JSON, but it was {show(text)}: {error}") from error
+    if canonical(found, any_order) != canonical(wanted, any_order):
+        order = " with the payments in any order" if any_order else ""
+        raise Failed(f"expected {name} to be {show(wanted)}{order}, but it was {show(found)}")
+
+
+def canonical(value, any_order=False):
+    """JSON as text, because Python takes 1, 1.0 and True for equal."""
+    if any_order and isinstance(value, dict) and isinstance(value.get("payments"), list):
+        value = {**value, "payments": sorted(value["payments"], key=canonical)}
+    return json.dumps(value, sort_keys=True)
+
+
+def set_protected(folder, protected):
+    if os.name != "nt":
+        folder.chmod(0o555 if protected else 0o755)
+        return
+    # WD, AD and DC are the rights to make files, to make folders, and to delete what is inside.
+    change = ["/deny", f"{EVERYONE}:(WD,AD,DC)"] if protected else ["/remove:d", EVERYONE]
+    subprocess.run(["icacls", str(folder), *change], check=True, capture_output=True, timeout=TIDY_SECONDS)
+=== END
+
+It doesn't do what it should:
+In "together", when several steps use the same "in" folder and it does not exist yet, make that folder once and work out its full path before any of the steps start, then start all commands at the same moment in that folder. A step must not be turned away with a message such as '"round1" is outside of the folder' because the folder was being made at the same time by another step; that message comes from the tester and does not count as a failure of the app.
+
+Put that right, and answer with tester.json and all files again. The steps stay as they are described, because the checks are written already.
