@@ -31,12 +31,17 @@ asked() { cut -f1 "$TRY_LOG" | sort | tr '\n' ',' ; }
 most() { awk -F'\t' -v c="$1" '$c > m { m = $c } END { print m + 0 }' "$TRY_LOG"; }
 is() { [ "$(sh out/works "$1" "$2" "$3" || true)" = "$4" ] || no "works $1 $2 $3 says: $(sh out/works "$1" "$2" "$3")"; }
 put() { sed "$1" "$2" > "$at/x"; cat "$at/x" > "$2"; }
+# Ends one program for good. In Git for Windows, kill ends whatever seems to come from it too, and can take somebody else for that.
+gone_now() {
+  case "$(uname)" in MINGW* | MSYS*) MSYS_NO_PATHCONV=1 taskkill /F /PID "$(cat "/proc/$1/winpid")" >/dev/null || no "I couldn't end $1" ;; *) kill -9 "$1" ;; esac
+  wait "$1" 2>/dev/null || true
+}
 mkdir app; cd app
 
 python3 "$big" make . 100; [ "$(find . -name '*.given' | wc -l)" -eq 111 ] || no "there aren't 111 files"
 (export BIG_SLOW=0.2; exec "$given" build --yes) > "$at/said" 2>&1 & building=$!
 n=0; until grep -q ' 20/' "$at/said"; do kill -0 $building 2>/dev/null || no "it stopped by itself"; n=$((n + 1)); [ $n -lt 2000 ] || TRY_SECONDS=0 soon $building "the first build"; sleep 0.1; done
-kill -9 $building; wait $building 2>/dev/null || true; before=$(grep -c . "$TRY_LOG")
+gone_now $building; before=$(grep -c . "$TRY_LOG")
 run 0 build --yes; said "all 400 checks say"; n=$(grep -c . "$TRY_LOG")
 [ $((n + before)) -lt 260 ] || no "it asked $before questions and then $n, so an interruption asks everything again"
 [ "$(most 2)" -lt 120000 ] && [ "$(most 3)" -lt 40000 ] || no "a question has $(most 2) letters, and an answer $(most 3)"
