@@ -95,11 +95,11 @@ A `given.config.toml` next to `main.given` is for everyone who builds that app. 
 See your app, click on something in it, and write what should be different. You see how your Given would change, and when you say yes it is built.
 
 ```sh
-cd given-lang/plugins/studio && npm install
-node dist/given-studio.js ~/split
+npm install -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
+given-studio ~/split
 ```
 
-It needs Node 22 or later. [More about it](plugins/studio/README.md).
+It opens in a window of [Vibes](https://vibes.dev) Desktop, or in your browser with `--browser`. It needs Node 22 or later. [More about it](plugins/studio/README.md).
 
 ## From Claude and other AI programs
 

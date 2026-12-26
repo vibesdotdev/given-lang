@@ -25,6 +25,9 @@ export class Proxy {
 
   private headers(q: IncomingMessage, app: URL): IncomingHttpHeaders {
     const h = { ...q.headers, host: app.host }
+    // Cookies don't belong to a port, so the browser also sends those of the desktop, which is on this computer as well. They open it.
+    if (h.cookie?.includes('vessel_')) h.cookie = h.cookie.split(/;\s*/).filter((c) => !c.startsWith('vessel_')).join('; ')
+    if (!h.cookie) delete h.cookie
     // The app sees its own address, so that its own checks of where something comes from still hold. Other origins stay as they are.
     if (h.origin === this.origin) h.origin = app.origin
     if (h.referer?.startsWith(`${this.origin}/`)) h.referer = app.origin + h.referer.slice(this.origin.length)

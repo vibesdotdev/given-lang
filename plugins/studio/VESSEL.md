@@ -1,49 +1,23 @@
 # The studio in Vibes Desktop
 
-`vessel.plugin.ts` adds one app and one window (a `vessel/app` and a `vessel/surface`) to Vessel. The window has the same panel as the page in the browser, and talks to a `given-studio` that runs on the same computer. It asks for the address that `given-studio` shows, and keeps it nowhere.
+`given-studio ~/dinner` does this:
 
-```ts
-import { givenStudioPlugin } from 'given-studio/vessel.plugin'   // next to the desktop's other plugins
-```
+1. It starts its server, on this computer only, and shows the address.
+2. It adds its plugin to your Vibes plugins, when it isn't there or is another version. You see it in `vibes plugins list --global`, and `vibes plugins remove given-studio --global` takes it out.
+3. When there is no Vibes Desktop, it installs that.
+4. It opens the desktop with the name and the icon of Given Studio, and gives the address to the window.
 
-## What the desktop needs
+2 to 4 are done by `@vibesdotdev/desktop-launch` (in the registry packages.vibes.dev), which any program can use for its own plugins. It is built into `dist/given-studio.js`. When something goes wrong there, `given-studio` says what, and you use the address in your browser.
 
-**1. The plugin in its list.** It is TypeScript and Svelte source, so it goes through the desktop's own build. It needs `@vibesdotdev/kernel`, `@vibesdotdev/vessel`, `svelte` and `zod`, which are there.
+## The plugin
 
-**2. One more address in `frame-src`.** The app is a page of a local program. The desktop's policy allows asking those something (`connect-src http://127.0.0.1:*`), but not showing one, so without this there is an empty space where the app should be. The safest rule is one address, and not `http://127.0.0.1:*`:
+`vessel/plugin.ts` adds one app and one window to Vessel, the shell of the desktop. The window has the same panel as the page in the browser. `node build.mjs` makes one file of it, with everything that it needs, and packs that as `dist/plugin.tgz`. A hash of the file is part of the plugin's version, so a changed plugin always gets to the desktop.
 
-```
-frame-src … http://127.0.0.1:4681
-```
-
-and the studio is started on the port before it: `given-studio --port 4680`. With a rule for every port, anything in the desktop could show any local program.
-
-- Only `frame-src`. Nothing for `script-src`: no code of the app or of the studio's server runs in the desktop's own page.
-- The panel puts the frame in a `sandbox`, so the app can't send the desktop's window somewhere else. It keeps its own origin, which it needs for its cookies and storage, and which is another one than the desktop's.
-- **To look at in the desktop before this is allowed:** whatever the desktop gives its own page, such as a bridge to the computer, must be given to its own origin only, and never to frames. If it is put in every frame, the app would have it too. The same for permissions such as the camera: the answer for this origin is no.
-- One port means one studio in the desktop at a time, so the app says `instances: single`. And apps that are shown there one after the other share what they keep in the browser. In a browser each folder has its own port, and this doesn't happen.
-
-**3. Its own origin, said when the studio starts.** The studio only answers to its own page. The desktop's page is another one, so:
-
-```sh
-given-studio --port 4680 --also-from ORIGIN ~/dinner
-```
-
-`ORIGIN` is what `location.origin` says in the desktop's window. It has to be one that only the desktop can have. If it is `null` (a page from a file, or a sandbox), this doesn't work, and it shouldn't be made to: every sandboxed page is `null`.
-
-**Later, and not needed for this:** a window can start programs through a terminal session (`runtime/execution`, id `runtime-execution-local`). So the window could ask for a folder, start `given-studio` with the two things above, and read the address from what it says. Then nobody has to copy it. That isn't made.
+- **The address** comes to the window as `launchInput`. It has the secret of one start in it, so the window keeps it nowhere. When the window is opened without `given-studio`, it asks for the address.
+- **Which addresses the desktop shows.** A plugin has to list them, one by one, under `vibes.desktop.frameOrigins` in its `package.json`. That is why the studio uses the ports 4680 to 4711 for the desktop: 16 apps can be open at the same time. Each folder has its own two ports, unless another studio is there already. With more than 16 apps, two of them can get the same address after each other, and then share what they keep in the browser. In the browser, with `--browser`, that hardly ever happens.
+- **Who may ask the studio something.** The desktop's page has another address at every start. The studio lets in a page on this computer that knows the secret, and never the app's own page.
+- **Cookies.** Those of the desktop don't get to the app. A browser would send them along, because it doesn't look at the port. The app's own cookies work as always, so you can sign in.
 
 ## What was tried
 
-`test/vessel.test.mjs` puts a small desktop together from the public packages, in a page of its own at another origin, with a policy like the desktop's:
-
-- the app and the window are accepted by the real schemas, and by a real runtime with the real Vessel plugin
-- the Vessel client lists the app, `resolveAppSurface` finds the window, and the runtime loads the component, which is put in the page
-- with today's policy the panel works and the app is refused, and with the one address in `frame-src` the whole round works: click, comment, yes, and the app with the change
-- the secret isn't kept in the browser
-
-## What wasn't
-
-- Vibes Desktop itself: its list of plugins, its build, how its windows give the component a size (the panel fills what it is in, so the window has to have a height) and its colours (light or dark follows the `color-scheme` around it).
-- Its origin, and if its browser engine shows a local page in a frame and asks for nothing more. The test is in Chromium.
-- Signing in to an app inside the desktop. There the app is a guest in another website, and browsers then hold back cookies that don't say `SameSite=None`. In the studio's own page in a browser this isn't so. If it is a problem, "Open on its own" shows the app without the studio, but doesn't sign in the frame.
+`test/desktop.test.mjs` does all of this with stand-ins for Vibes and its desktop: adding, installing, opening, starting again, and what is said without Vibes or with an old desktop. It takes the plugin as it is packed, puts it in a page with a policy like the desktop's, and goes the whole round there: click, comment, yes, and the app with the change. With `VESSEL_PACKAGES`, it does that with a real runtime and the real Vessel.

@@ -15,7 +15,7 @@ const picture = async (page, name) => { if (PICTURES) { await page.waitForTimeou
 /** A studio with its page open, and everything gone afterwards. */
 async function open(t, { noPage = false, look = {}, words = [] } = {}) {
   const f = await folder(noPage)
-  const s = await studio(f.at, words)
+  const s = await studio(f.at, ['--browser', ...words])
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, ...look })
   t.after(async () => { await context.close(); await s.stop(); f.gone() })
   const page = await context.newPage()
@@ -195,7 +195,7 @@ test('what you wrote is still there when the studio is opened again', async (t) 
   await page.getByText('Next', { exact: true }).waitFor()
   await s.stop()
   assert.match(f.read('main.given'), /Add me/)
-  const again = await studio(f.at)
+  const again = await studio(f.at, ['--browser'])
   t.after(() => again.stop())
   await page.goto(again.address)
   await sees('Is this what you mean?')

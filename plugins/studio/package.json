@@ -1,6 +1,6 @@
 {
   "name": "given-studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "See the app that Given made, click something, and say what should be different.",
   "license": "MIT",
   "type": "module",
@@ -10,51 +10,29 @@
   "bin": {
     "given-studio": "dist/given-studio.js"
   },
-  "exports": {
-    "./vessel.plugin": "./vessel.plugin.ts",
-    "./Studio.svelte": "./panel/Studio.svelte"
-  },
   "files": [
-    "dist",
-    "host",
-    "panel",
-    "point",
-    "vessel.plugin.ts",
-    "README.md",
-    "VESSEL.md"
+    "dist"
   ],
   "scripts": {
     "build": "node build.mjs",
     "prepare": "node build.mjs",
     "types": "tsc --noEmit --runExternalCode && svelte-check --threshold warning",
-    "test": "node build.mjs && node --test --test-reporter=spec test/studio.test.mjs test/vessel.test.mjs"
+    "test": "node build.mjs && node --test --test-reporter=spec test/studio.test.mjs test/desktop.test.mjs"
   },
   "devDependencies": {
     "@sveltejs/ts-content-mapper": "^0.2.2",
     "@types/node": "^22.0.0",
+    "@vibesdotdev/desktop-launch": "^1.0.0-rc.0",
+    "@vibesdotdev/kernel": "^1.0.0-rc.50",
     "esbuild": "^0.28.2",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "zod": "^4.6.7"
   },
-  "peerDependencies": {
-    "@vibesdotdev/kernel": "^1.0.0-rc.26",
-    "@vibesdotdev/vessel": "^1.0.0-rc.9",
-    "svelte": "^5.0.0",
-    "zod": "^4.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@vibesdotdev/kernel": {
-      "optional": true
-    },
-    "@vibesdotdev/vessel": {
-      "optional": true
-    },
-    "svelte": {
-      "optional": true
-    },
-    "zod": {
-      "optional": true
-    }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vibesdotdev/given-lang.git",
+    "directory": "plugins/studio"
   }
 }
