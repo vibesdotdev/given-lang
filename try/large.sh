@@ -18,7 +18,13 @@ again() {
   for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do rm -rf .given checks given.spec.json out 2>/dev/null && return; sleep 0.5; done
   no "something still writes there after 10 seconds: $(ls -A .given checks given.spec.json out 2>/dev/null)"
 }
-run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
+# What hangs says here where it does. Otherwise only the time of the whole test would be over, and nobody knows why.
+soon() {
+  until_=$(($(date +%s) + ${TRY_SECONDS:-300})); while kill -0 "$1" 2>/dev/null; do
+    [ "$(date +%s)" -lt $until_ ] || { echo "These programs were there:"; case "$(uname)" in MINGW* | MSYS*) powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Sort-Object CreationDate | ForEach-Object { "$($_.ProcessId) of $($_.ParentProcessId) since $($_.CreationDate.ToString("HH:mm:ss")): $($_.CommandLine)" }' | tail -40 ;; *) ps -eo pid,ppid,etime,args | tail -40 ;; esac | cut -c1-300; no "$2 hangs"; }
+    sleep 0.1; done
+}
+run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null & it=$!; soon $it "given $*"; wait $it || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
 said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 # Which questions were asked: the kind of each, and what it was about when that is one thing.
 asked() { cut -f1 "$TRY_LOG" | sort | tr '\n' ',' ; }
@@ -29,7 +35,7 @@ mkdir app; cd app
 
 python3 "$big" make . 100; [ "$(find . -name '*.given' | wc -l)" -eq 111 ] || no "there aren't 111 files"
 (export BIG_SLOW=0.2; exec "$given" build --yes) > "$at/said" 2>&1 & building=$!
-until grep -q ' 20/' "$at/said"; do kill -0 $building 2>/dev/null || no "it stopped by itself"; sleep 0.1; done
+n=0; until grep -q ' 20/' "$at/said"; do kill -0 $building 2>/dev/null || no "it stopped by itself"; n=$((n + 1)); [ $n -lt 2000 ] || TRY_SECONDS=0 soon $building "the first build"; sleep 0.1; done
 kill -9 $building; wait $building 2>/dev/null || true; before=$(grep -c . "$TRY_LOG")
 run 0 build --yes; said "all 400 checks say"; n=$(grep -c . "$TRY_LOG")
 [ $((n + before)) -lt 260 ] || no "it asked $before questions and then $n, so an interruption asks everything again"
