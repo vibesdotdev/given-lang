@@ -18,9 +18,10 @@ trap tidied EXIT; cd "$at"
 # On a Mac and on Linux, what is dead and waits for somebody to ask how it went is left out.
 alive() { if [ -n "$windows" ]; then programs; else ps -eo stat=,args= | grep -v '^Z' | grep -v grep; fi; }
 programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CreationDate.Ticks) $($_.CommandLine)" }' | tr -d '\r' | tr '\\' /; else ps -eo pid=,args=; fi | grep -v grep; }
-# Windows soon gives a number to somebody else, so there it is looked up what is running, before asking if it still is.
-known() { [ -z "$windows" ] || programs | grep "^$1 " > "$at/known-$1" || no "$1 does not run at all"; }
-runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
+# What is asked about later has to run now: a number of something that is gone would show nothing. Windows soon gives a number to
+# somebody else, so there it is kept what that is. On the others it is the number of a group, and what "ps -g" shows is not the same everywhere.
+known() { if [ -n "$windows" ]; then programs | grep "^$1 " > "$at/known-$1"; else runs "$1"; fi || no "$1 does not run at all"; }
+runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps -eo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { it = 1 } END { exit !it }'; fi; }
 watching() { programs | grep -E "given=[$]PPID|stop-after" | grep -F "$(basename "$(dirname "$at")")" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
@@ -205,13 +206,14 @@ touch "$place/stays"; run 1 publish --yes; said "I can't say that it is publishe
 touch "$place/breaks"; run 1 publish --yes; said "Going back to version $now"; said "Version $now is what answers there now"; [ "$(there)" = "$now" ] || no "it didn't go back"; rm "$place/breaks"
 step "it never says that something is there that isn't, and goes back from what doesn't work"
 touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!
-until grep -q 'Sending' "$at/said" && [ -s .given/checking/logs/publish.pid ]; do sleep 0.1; done; sending=$(cat .given/checking/logs/publish.pid)
+# Before that, the number can be of a command that is gone a moment later.
+until [ -e "$place/sending" ]; do sleep 0.1; done; sending=$(cat .given/checking/logs/publish.pid)
 known "$sending"; run 1 publish --yes; said "already at work"; kill -9 $publishing; wait $publishing 2>/dev/null || true
 for i in 1 2 3 4 5 6 7 8; do runs "$sending" || break; sleep 0.5; done; if runs "$sending"; then no "it is still sending"; fi
-rm "$place/slow"; [ "$(there)" = "$now" ] || no "something changed"
+rm "$place/slow" "$place/sending"; [ "$(there)" = "$now" ] || no "something changed"
 run 0 publish --yes; said "The last time was interrupted"; case $(there) in 7-*) ;; *) no "the version is $(there)";; esac
 echo '# later' >> out/say.sh; touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!; until [ -s .given/publishing/doing ]; do sleep 0.1; done; kill -9 $publishing; wait $publishing 2>/dev/null || true; rm "$place/slow"
-cat .given/publishing/doing > "$place/now/version"; echo '# and more' >> out/say.sh; for i in 1 2 3 4 5 6 7 8; do [ -e .given/checking/logs/publish.pid ] || break; sleep 0.5; done
+cat .given/publishing/doing > "$place/now/version"; echo '# and more' >> out/say.sh; for i in 1 2 3 4 5 6 7 8; do [ -e .given/checking/logs/publish.pid ] || break; sleep 0.5; done; rm -f "$place/sending"
 run 0 publish --yes; grep -q "doesn't know that version" "$at/said" && no "it doesn't know its own version after an interruption"
 step "after an interruption people still have the old one, and it can be done again"
 echo '# five' >> out/say.sh; echo 9-0123456789abcd > "$place/now/version"; run 1 publish --yes; said "somebody published it from another copy"; said "yes isn't enough"
@@ -464,10 +466,16 @@ mcp "$given" --wait 1 -- check '{}'; said "AGAIN: It isn't done yet, and goes on
 rm -rf "$at/settings/given/agreed"; mcp "$given" --wait 1 -- check '{}'; said "ASKED: Commands would run"; said "all 2 checks say"
 rm -rf "$at/settings/given/agreed"; (export TRY_SLOWLY=6; mcp --thinks 6 --within 12 "$given" --wait 8 -- check '{}'); said "all 2 checks say"
 # The estimate gets to whoever sees only the answers, however quick the AI is, and also when the build ends for want of a yes.
-costs() { grep -v '^PROGRESS' "$at/said" | grep -m1 -A3 "$1" > "$at/first" || no "there is no answer with: $1"; grep -q "$2: This takes about" "$at/first" || no "that answer doesn't have the estimate: $1"; }
+# With an AI that takes a moment, that is before the first question is answered. A slow computer can take longer than one wait to start. So it is in the first answer that says what Given does now, and in no other.
+costs() {
+  awk '/^(AGAIN|RESULT)/ { if (on) exit; on = / Now: / } on' "$at/said" > "$at/first"
+  grep -Eq "^AGAIN: .* Now: $1" "$at/first" || no "the first answer that says what Given does now has something else: $1"
+  grep -q "^Tell the person: This takes about" "$at/first" || no "the first answer that says what Given does now doesn't have the estimate"
+  [ "$(grep -v '^PROGRESS' "$at/said" | grep -c "the person: This takes about")" -eq 1 ] || no "the estimate isn't told once"
+}
 anew() { rm -rf .given checks given.spec.json out; }
-anew; mcp --quiet "$given" --wait 1 -- build '{}'; costs "^AGAIN" "Tell the person"; said "all 2 checks say"
-anew; (export GIVEN_AI="sleep 2; $GIVEN_AI"; mcp --quiet "$given" --wait 1 -- build '{}'); costs "^AGAIN" "Tell the person"; said "all 2 checks say"
+anew; mcp --quiet "$given" --wait 1 -- build '{}'; costs ""; said "all 2 checks say"
+anew; (export GIVEN_AI="sleep 2; $GIVEN_AI"; mcp --quiet "$given" --wait 1 -- build '{}'); costs "(This takes about|Reading)"; said "all 2 checks say"
 anew; (unset TRY_SLOWLY; mcp --quiet "$given" --wait 300 -- build '{}'); said "before it began, for the person: This takes about"; isnt "AGAIN"; said "all 2 checks say"
 anew; rm -rf "$at/settings/given/agreed"; mcp --quiet --says nobody "$given" --wait 300 -- build '{}'; said "can't ask the person"; said "before it began, for the person: This takes about"
 anew; mcp "$given" --wait 300 -- build '{}'
