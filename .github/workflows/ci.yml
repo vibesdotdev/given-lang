@@ -77,3 +77,8 @@ jobs:
       - run: npm run types
       - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: npm test
+      # What people install. It has to work without anything else from here.
+      - run: npm pack --pack-destination "$RUNNER_TEMP" && mv "$RUNNER_TEMP"/given-studio-*.tgz "$RUNNER_TEMP/given-studio.tgz"
+      - run: npm install -g "$RUNNER_TEMP/given-studio.tgz" && cd / && given-studio --help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: given-studio, path: '${{ runner.temp }}/given-studio.tgz', if-no-files-found: error }

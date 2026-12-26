@@ -11,20 +11,25 @@ import { homedir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import type { Place, State } from './state.ts'
 import { Given } from './work.ts'
+import { openDesktop } from './desktop.ts'
+import { PORTS } from './ports.mjs'
 import { isHere, Proxy } from './proxy.ts'
 
 const USAGE = `given-studio [folder]      see the app in this folder, and say what should be different
 
---port 4680                its own address; the app is shown at the one after it
---also-from ORIGIN         a program that shows the studio in a window of its own, such as a desktop app
+It opens in Vibes Desktop, and installs that when you have Vibes and not the desktop.
+
+--browser                  only show the address, for your browser
+--port 4680                the same, at this port; the app is shown at the one after it
 GIVEN_PROGRAM              the given to use, when it isn't simply "given"`
 
 const words = process.argv.slice(2)
 const taken = (name: string) => { const i = words.indexOf(name); return i < 0 ? '' : (words.splice(i, 2)[1] ?? '') }
 if (words.includes('--help') || words.includes('-h')) { console.log(USAGE); process.exit(0) }
 const wanted = Number(taken('--port')) || 0
-const alsoFrom = taken('--also-from')
-if ((alsoFrom && !/^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.:[\]-]+$/i.test(alsoFrom)) || words.length > 1 || words[0]?.startsWith('-')) { console.error(USAGE); process.exit(2) }
+const inBrowser = words.includes('--browser') || !!wanted
+if (words.includes('--browser')) words.splice(words.indexOf('--browser'), 1)
+if (words.length > 1 || words[0]?.startsWith('-')) { console.error(USAGE); process.exit(2) }
 const folder = resolve(words[0] ?? '.')
 if (!existsSync(join(folder, 'main.given'))) { console.error(`There is no main.given in ${folder}. That is where an app starts.`); process.exit(1) }
 
@@ -32,7 +37,10 @@ const dist = import.meta.dirname
 const hashed = createHash('sha256').update(realpathSync(folder)).digest()
 const secret = randomBytes(32).toString('base64url')
 let origin = ''
-const mayAsk = () => (alsoFrom ? [origin, alsoFrom] : [origin])
+/** The desktop's own page. Its address is another one at every start, so it is known once that page has shown the secret. */
+const guests = new Set<string>()
+const mayAsk = () => [origin, ...guests]
+const canBeGuest = (from: string) => !inBrowser && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(from) && from !== proxy.origin && !given.state.app.places.some((p) => URL.canParse(p.at) && new URL(p.at).port === new URL(from).port)
 
 const proxy = new Proxy(readFileSync(join(dist, 'point.js'), 'utf8'), mayAsk)
 const given: Given = new Given(realpathSync(folder), process.env.GIVEN_PROGRAM || 'given', changed, async (places) => {
@@ -96,7 +104,7 @@ const server = http.createServer(async (q, a) => {
   }
 
   // A browser says where a request comes from. The app's own pages are somewhere else, and get no further than this.
-  if (from ? !mayAsk().includes(from) : /^(cross-site|same-site)$/.test(String(q.headers['sec-fetch-site'] ?? ''))) return say(403, { why: 'This may only be asked from the studio.' })
+  if (from ? !mayAsk().includes(from) && !canBeGuest(from) : /^(cross-site|same-site)$/.test(String(q.headers['sec-fetch-site'] ?? ''))) return say(403, { why: 'This may only be asked from the studio.' })
   if (from && from !== origin) {
     a.setHeader('access-control-allow-origin', from)
     a.setHeader('vary', 'origin')
@@ -104,6 +112,7 @@ const server = http.createServer(async (q, a) => {
     if (q.method === 'OPTIONS') return a.writeHead(204, { 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST', ...(q.headers['access-control-request-private-network'] ? { 'access-control-allow-private-network': 'true' } : {}) }).end()
   }
   if (!knows(q)) return say(401, { why: 'This is from an earlier start of the studio.' })
+  if (from && from !== origin) guests.add(from)
 
   if (q.method === 'GET' && url.pathname === '/api/events') {
     a.writeHead(200, { 'content-type': 'application/x-ndjson' }).write(`${JSON.stringify(given.state)}\n`)
@@ -159,6 +168,11 @@ async function open(port: number) {
 }
 if (wanted) {
   try { await open(wanted) } catch { console.error(`Another program uses port ${wanted} or ${wanted + 1}.`); process.exit(1) }
+} else if (!inBrowser) {
+  // A folder has the same one of these, unless another studio is there.
+  const first = hashed.readUInt32BE() % PORTS.length
+  for (const port of [...PORTS.slice(first), ...PORTS.slice(0, first)]) if (await open(port).then(() => true, () => false)) break
+  if (!proxy.origin) { console.error(`There are ${PORTS.length} studios open already, or other programs use their ports (${PORTS[0]} to ${PORTS.at(-1)! + 1}). Close one, or use: given-studio --browser`); process.exit(1) }
 } else {
   // A folder has the same address every time, because what an app keeps in the browser belongs to one address.
   const own = 20000 + (hashed.readUInt32BE() % 6000) * 2
@@ -167,6 +181,7 @@ if (wanted) {
 
 console.log(`Given Studio is at ${origin}/#${secret}\nOnly somebody with this whole address can use it. To stop it: Ctrl-C`)
 void given.start()
+if (!inBrowser) void openDesktop(dist, `${origin}/#${secret}`).then((wrong) => { if (wrong) console.error(`\n${wrong}\n\nThe studio is there without the desktop too: open the address above in your browser.`) })
 
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, () => {
   given.quit()

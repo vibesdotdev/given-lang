@@ -3,13 +3,15 @@
 You see the app that Given made. You click on something, write what should be different, and see how your Given files would change. When you say yes, it is built, and the app is there again with the change in it.
 
 ```sh
-cd plugins/studio && npm install       # also makes dist/
-node dist/given-studio.js ~/dinner     # a folder with a main.given, that was built once
+npm install -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
+given-studio ~/dinner                  # a folder with a main.given, that was built once
 ```
 
-It shows an address. Open it in your browser. `bun dist/given-studio.js` works too, and `npm link` makes it `given-studio`. It needs a `given` that knows `--json`, or `GIVEN_PROGRAM` with the path of one.
+It opens in a window of Vibes Desktop, with its own name and icon. When you have [Vibes](https://vibes.dev) and not the desktop, it installs the desktop. Without Vibes it says how to get it.
 
-In Vibes Desktop it can be a window: [VESSEL.md](VESSEL.md) says how, and what the desktop needs for that.
+It always shows an address too, which you can open in your browser. With `given-studio --browser ~/dinner` it only does that, and leaves the desktop alone.
+
+It needs Node 22 or later, and [Given](https://given.vibes.dev). `GIVEN_PROGRAM` is the path of another `given` than the one that is installed.
 
 ## Good to know
 
@@ -23,6 +25,7 @@ In Vibes Desktop it can be a window: [VESSEL.md](VESSEL.md) says how, and what t
 What you write in the studio becomes code that runs on your computer, so only you may write there.
 
 - It only listens on this computer (127.0.0.1), and answers to no other name.
+- Besides its own page, only the desktop's page may ask it something, and that one has to know the secret too.
 - The address has a secret in it that is new at every start. It isn't sent over the network as part of the address, and is out of the address bar and the history as soon as the page is open. **Whoever has the whole address can use the studio.**
 - Your app is shown from another port, which makes it another website for the browser: its pages can't read the studio, nor ask it anything. What was clicked comes as a message, and is only ever shown and handed to the AI as words. You see it before you send it.
 - An AI reads those words, and they can come from anybody who can write in your app. So look at the change before you say yes.
@@ -45,6 +48,8 @@ Everything goes through a small server between the app and the page: redirects, 
 | `host/` | the program: `work.ts` talks to Given, `proxy.ts` shows the app, `studio.ts` is the server and says who may ask |
 | `point/` | the script in the app's pages, for pointing |
 | `panel/` | what you see, in Svelte. The same in the browser and in the desktop |
-| `vessel.plugin.ts` | the window in the desktop |
+| `vessel/` | the window in the desktop: [VESSEL.md](VESSEL.md) says how that works |
 
-`npm test` tries all of it in a real browser, in about 30 seconds. It needs Playwright, which is not installed with it. `test/given.mjs` stands in for Given there. `npm run types` checks the types.
+`npm install` also makes `dist/`, and `node dist/given-studio.js ~/dinner` starts what you made.
+
+`npm test` tries all of it in a real browser, in about 30 seconds. It needs Playwright, which is not installed with it. `test/given.mjs` stands in for Given there, and `test/vibes.mjs` for Vibes and its desktop. `npm run types` checks the types.
