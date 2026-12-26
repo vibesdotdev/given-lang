@@ -71,6 +71,20 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 - You choose which AI: any command that reads a question and writes an answer. `given ai 'the command'` remembers it. The code can go to one AI, the checks to another, and several can share the work: see [What can be set](#what-can-be-set).
 - The code goes in `out/`, in ordinary files that a programmer would be happy to get.
 
+### A large app
+
+When the files say more than 12,000 letters, or the spec is longer than 60,000, nobody reads or writes all of it at once:
+
+- First an AI settles what all files have to agree on: the pieces and what they use, what is remembered, and the rules for everything. Then several fill in the parts, each from a few of the files.
+- Each piece says what it is `about`: which of the things that the app remembers. A thing says what it is `made_by`: the piece with which somebody makes one. So a change reaches the pieces that it is about, and a check knows how to make what it needs.
+- Whoever works on a piece sees that one whole, how the closest others are used, and a line about each of the rest. Who has to know more answers with `{ "need": ["an id, or the path of a file"] }`, gets it, and is asked again.
+- Whoever changes a piece sees whole what rests on it, because that can have taken an hour or a name from the old sentence.
+- What goes wrong is put right by several at once, each for a few pieces.
+
+### Several people
+
+Each works on a branch and builds there, and git puts it together. Then `given build` once. What Given made and git can't put together, it sorts out itself: what only one of you changed is taken as it is, and what both changed is asked for again from the Given files. It stops, and says where, for the two things that only you can decide: a sentence that both of you changed, and code that one of you changed by hand.
+
 ## 4. Given checks the code against the spec
 
 - The checks come from the spec, and not from the code. Whoever writes the code can't change them, and whoever writes them doesn't see the code.

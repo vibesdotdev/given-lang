@@ -60,9 +60,11 @@ g init .; g add -A; g commit -m one
 two() { g checkout -q main; g branch -D ana || true; g branch -D ben || true; g checkout -b ana; ana; run 0 build --yes; g add -A; g commit -m ana; g checkout main; g checkout -b ben; ben; run 0 build --yes; g add -A; g commit -m ben; }
 clean() { if grep -rlE '^(<<<<<<<|>>>>>>>)' given.spec.json out checks .given --include='*' --exclude-dir=answers --exclude-dir=kept --exclude-dir=tried --exclude-dir=nothing --exclude-dir=checking; then no "there are marks of git left"; fi; g add -A; g commit -m both || true; run 0 build --yes; [ -z "$(asked)" ] || no "it asked again: $(asked)"; }
 git branch | grep -q main || no "there is no main"
+# Somebody can have another version of Given, which keeps other files out of git.
+older() { grep -v '^times$' .given/.gitignore > "$at/x"; echo "$1" >> "$at/x"; cat "$at/x" > .given/.gitignore; }
 ana() { put 's/"area 1 topic 1: /"ana: /' area-1/part/topic-1.given; printf '# topic a\n\n`works area-1 topic-a NAME` prints "a: NAME".\nWithout a name it prints "Who?" and ends with 2.\nA name of more than 20 letters is refused with "Too long", and it ends with 3.\n' > area-1/part/topic-a.given; printf -- '- ./part/topic-a.given\n' >> area-1/area.given; }
 ben() { put 's/"area 8 topic 1: /"ben: /' area-8/part/topic-1.given; rm area-8/part/topic-9.given; put '/topic-9/d' area-8/area.given; }
-two; g merge ana -m both || { git diff > "$at/said"; no "git couldn't put two different pieces together"; }
+two; older ben; g commit -am older; g checkout ana; older ana; g commit -am older; g checkout ben; g merge ana -m both || { git diff > "$at/said"; no "git couldn't put two different pieces together"; }
 run 1 check --yes; said "the work of two people was put together"
 run 0 build --yes; is area-1 topic-1 Zoe "ana: Zoe"; is area-1 topic-a Zoe "a: Zoe"; is area-8 topic-1 Zoe "ben: Zoe"; [ ! -e out/src/area-8/part/topic-9.sh ] || no "what one of them took away is back"
 clean; step "two people who change different pieces"

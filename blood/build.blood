@@ -184,8 +184,9 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let ai = ai_for(root, how)?
     own_folder(root)?
     ai.begins()?
+    // Two people can have two versions of Given, too.
     // When two people's work is put together, both marks stay. That is the mark of nothing, so what it was for is looked at again.
-    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\nshared merge=union\ntester merge=union\nright merge=union\n")?
+    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\nshared merge=union\ntester merge=union\nright merge=union\n.gitignore merge=union\n.gitattributes merge=union\n")?
     std.sys.Fs.make_dir_all("$root/checks")?
     std.sys.write_text("$root/checks/.gitattributes", "pieces/** merge=union\n")?
     try { std.sys.Fs.remove_tree("$root/.given/wanted")? } catch { std.sys.IoError { .. } => {} }
