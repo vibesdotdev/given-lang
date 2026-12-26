@@ -11,7 +11,7 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: |
           grep -qF "version: \"${GITHUB_REF_NAME#v}\"" blood/package.blood || { echo "The tag is $GITHUB_REF_NAME, and blood/package.blood has another version."; exit 1; }
           [ -s "releases/${GITHUB_REF_NAME#v}.md" ] || { echo "releases/${GITHUB_REF_NAME#v}.md is missing. It says what is new."; exit 1; }
@@ -24,8 +24,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { path: dist, pattern: 'given-*', merge-multiple: true }
       - run: cd dist && sha256sum given-* | tee SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "given ${GITHUB_REF_NAME#v}" --notes-file "releases/${GITHUB_REF_NAME#v}.md"

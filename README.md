@@ -44,7 +44,7 @@ For an app of your own, start with a `main.given` in an empty folder.
 
 This example takes a few minutes. Your AI may charge you for the questions it gets. Before anything runs on your computer you see the commands, and say yes or no.
 
-To build Given itself you need [Blood](https://blood-lang.org) 0.0.19: `cd given-lang/blood && blood build given.main -o=../given`.
+To build Given itself you need [Blood](https://blood-lang.org) 0.0.23: `cd given-lang/blood && blood build given.main -o=../given`.
 
 ## The commands
 

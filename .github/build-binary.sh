@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the program people download, and packs it: .github/build-binary.sh linux-x64
-# For Windows it takes two computers, because there is no Blood that runs on Windows yet: on Linux this makes dist/windows-x64/parts,
-# and on Windows, with that folder there, it makes the program of them.
+# For Windows it takes two computers. What Blood makes on Windows itself needs a file of Microsoft that not every Windows has. So on
+# Linux this makes dist/windows-x64/parts, and on Windows, with that folder there, it makes a program of them that needs nothing.
 # On Linux everything it needs is put inside it, so it runs on any Linux. On a Mac it uses what each of them has.
 set -euo pipefail
 cd "$(dirname "$0")/.."
