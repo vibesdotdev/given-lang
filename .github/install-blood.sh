@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Puts the Blood compiler in ~/.blood on a machine that runs the workflows. This is the version Given is written for, and the
-# checksums are the ones it was released with: https://github.com/anomalyco/blood/releases/tag/v0.0.19
+# checksums are the ones it was released with: https://github.com/anomalyco/blood/releases/tag/v0.0.23
 set -euo pipefail
-version=0.0.19
+version=0.0.23
 case "$(uname -sm)" in
-  'Linux x86_64') host=linux-x86_64 sum=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 ;;
-  'Linux aarch64') host=linux-arm64 sum=248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90 ;;
-  'Darwin arm64') host=macos-arm64 sum=7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128 ;;
+  'Linux x86_64') host=linux-x86_64 sum=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a ;;
+  'Linux aarch64') host=linux-arm64 sum=d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e ;;
+  'Darwin arm64') host=macos-arm64 sum=f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355 ;;
   *) echo "Blood has no release for $(uname -sm)." >&2; exit 1 ;;
 esac
 file=blood-$version-$host.tar.gz

@@ -22,7 +22,7 @@ jobs:
     runs-on: ${{ matrix.on }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: every workflow can be read
         run: ruby -ryaml -e 'Dir[".github/workflows/*.yml"].each { |f| YAML.load_file(f) }'
       - run: .github/install-blood.sh
@@ -31,7 +31,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq musl-dev
       - run: .github/build-binary.sh ${{ matrix.name }}
       - run: try/loop.sh dist/${{ matrix.name }}/given
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }
 
   # Blood makes the parts of a program for Windows on Linux, and there they become one.
@@ -40,10 +40,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: .github/install-blood.sh
       - run: .github/build-binary.sh windows-x64
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: windows-x64-parts, path: dist, if-no-files-found: error, retention-days: 1 }
   windows:
     name: windows-x64
@@ -53,14 +53,14 @@ jobs:
     defaults: { run: { shell: bash } }
     steps:
       - run: git config --global core.autocrlf false # only for getting this: what is tried has to do with either
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: git config --global --unset core.autocrlf
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: windows-x64-parts, path: dist }
       - run: .github/build-binary.sh windows-x64
       - run: try/loop.sh dist/windows-x64/given.exe
       - run: try/install.sh dist
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: given-windows-x64, path: dist/given-windows-x64.tar.gz, if-no-files-found: error }
 
   # The plugins. What they need is theirs, and no part of Given.
@@ -70,7 +70,7 @@ jobs:
     timeout-minutes: 10
     defaults: { run: { working-directory: plugins/studio } }
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: npm ci
       - run: npm run types
       - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
