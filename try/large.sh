@@ -65,7 +65,7 @@ step "checks that are wrong for one reason are put right together, also when onl
 
 # Two people. Each has a copy, changes something, builds, and then git puts it together.
 # Git for Windows gives files the line ends of Windows, so that has to be fine as well. What sh runs needs its own.
-g() { git -c core.autocrlf=true -c core.safecrlf=false -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1; }
+g() { git -c core.autocrlf=true -c core.safecrlf=false -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1 || { ended=$?; [ $ended -lt 128 ] || no "git $* ended with $ended"; return $ended; }; }
 g init .; printf "*.sh text eol=lf\nworks text eol=lf\n" > .gitattributes; g add -A; g commit -m one
 two() { g checkout -q main; g branch -D ana || true; g branch -D ben || true; g checkout -b ana; ana; run 0 build --yes; g add -A; g commit -m ana; g checkout main; g checkout -b ben; ben; run 0 build --yes; g add -A; g commit -m ben; }
 clean() { if grep -rlE '^(<<<<<<<|>>>>>>>)' given.spec.json out checks .given --include='*' --exclude-dir=answers --exclude-dir=kept --exclude-dir=tried --exclude-dir=nothing --exclude-dir=checking; then no "there are marks of git left"; fi; g add -A; g commit -m both || true; run 0 build --yes; [ -z "$(asked)" ] || no "it asked again: $(asked)"; }
