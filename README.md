@@ -15,7 +15,7 @@ For example, when Ana paid 10 for Ana, Ben and Cleo, then Ben gives Ana 3.33 and
 
 That is a whole file of a real app, `examples/split-the-bill`.
 
-So far it has made small apps. [SPEC.md](SPEC.md) is the plan, and what comes next is in the [backlog](https://github.com/vibesdotdev/given-lang/issues).
+The largest app we made with it comes from 111 files: a command for the office of a harbour. [SPEC.md](SPEC.md) is the plan, and what comes next is in the [backlog](https://github.com/vibesdotdev/given-lang/issues).
 
 ## How it works
 
@@ -27,10 +27,11 @@ So far it has made small apps. [SPEC.md](SPEC.md) is the plan, and what comes ne
 
 ## Try it
 
-It runs on Linux, and on a Mac with macOS 15 or later. You need an AI that can be used from the command line.
+It runs on Linux, on a Mac with macOS 15 or later, and on Windows with [Git for Windows](https://gitforwindows.org). You need an AI that can be used from the command line.
 
 ```sh
 curl -fsSL https://given.vibes.dev/install.sh | sh
+# or on Windows, in PowerShell:  irm https://given.vibes.dev/install.ps1 | iex
 
 # Which AI you use: any command that reads a question and writes an answer. With Claude Code, for example:
 given ai 'claude -p --tools ""'
@@ -168,7 +169,7 @@ Or that it's a web page in a certain git repository, or a package that people in
 - `out/` is an ordinary project. Read it, change it, and keep it in git, with `checks/`, `given.spec.json` and `.given/`.
 - A file that you changed by hand is yours. It is checked like the rest, and no AI writes over it. When an AI would have changed it, you are told, and can look at the difference and take it.
 - When you change your Given, only the pieces that it matters for are looked at again, and the checks that are still right stay as they are.
-- When two people changed the app, git puts their work together like any other. Then `given build` once, for what both of them touched.
+- When two people changed the app, git puts their work together like any other. Then `given build` once, for what both of them touched. When both changed the same sentence, it names the file and the line, and you choose. Code that one of them changed by hand is never written over.
 - For a build server: `given check --yes` needs no AI. It ends with an error when a check fails, and when your Given says something newer than the app.
 
 ## An app that you have already
