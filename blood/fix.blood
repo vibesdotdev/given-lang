@@ -1,0 +1,87 @@
+namespace given
+
+// Putting right what went wrong. Of a small app that is one question with everything in it. Of a large one it is several at the
+// same time, each about a few pieces, with their code and what they use.
+
+/// The files whose names are in what a command said.
+fn files_named(code: Vec<Source>, said: str) -> Vec<str> { code.filter { f => said.contains(f.path) }.map { f => f.path.clone() } }
+/// The pieces that these files belong to.
+priv fn State.owners(s: State, paths: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in list(s.plan.v, "owns") { if (list(o, "files").any { f => paths.contains(text(f, "path")) }) { out.push(text(o, "piece")) } }
+    out
+}
+/// Which pieces something is about that went wrong. What a command says about the code is about the files that it names.
+priv fn State.about(s: State, x: std.json.Value, code: Vec<Source>) -> Vec<str> {
+    if has(x, "run") { return s.owners(files_named(code, text(x, "why"))) }
+    let out: Vec<str> = []
+    for c in s.checks { if text(c, "id") == text(x, "id") { out.push(text(c, "piece")) } }
+    out
+}
+priv fn some_of(v: Vec<str>, n: u64) -> Vec<str> { v.slice(0, std.num.min(v.len(), n)) }
+
+const FIX_LARGE: str = " It is a large project, so plan.json has only the keys that change, and under \"owns\" only the pieces whose files change. Others put other things right at the same moment. So change a file that others rest on only when the cause is there, and leave what isn't about these pieces to them."
+priv fn State.fix_question(s: State, ids: Vec<str>, what: str, before: str) -> Question needs { std.sys.Fs } {
+    let large = is_large(s.spec)
+    let links = s.links.filter { l => ids.any { p => linked_for(s.spec, p, s.links).any { x => x.path == l.path } } }
+    Question { to: if large && !ids.is_empty() { "what went wrong with ${named(ids)}" } else { "what went wrong" }, role: "fix", system: CODE_SYSTEM.clone(), asks: "$FIX_HOW${if large { FIX_LARGE } else { "" }}${if is_theirs(s.root) { FIX_THERE } else { "" }}\n\n$FILES_HOW\n\n$PLAN_HOW${if is_theirs(s.root) { "\n\n$PLAN_THERE" } else { "" }}\n\nThe spec:\n${seen_from(s.spec, ids)}\n\nThe layout:\n${layout_from(s.plan.v, s.spec, ids)}\n\nThe code:\n${s.code_for(ids, what)}${shown_to_ai(links)}\n\nWhat went wrong:\n$what$before" }
+}
+priv fn State.those_said(s: State, some: Vec<std.json.Value>, of: u64, logs: str) -> str { "These fail. In all ${s.all()} things were tried, and $of went wrong:\n\n${std.text.join(some.map { x => first(s.failure_said(x), 6000) }, "\n\n")}\n\n$logs" }
+
+/// `failed` is empty when it doesn't even start. `trouble` is all of it in words, and `logs` what the app said.
+fn State.fix_questions(s: State, failed: Vec<std.json.Value>, trouble: str, logs: str, before: str) -> Vec<Question> needs { std.sys.Fs } {
+    let code = s.code()
+    let ids: Vec<str> = []
+    for x in failed { for p in s.about(x, code) { if !ids.contains(p) { ids.push(p.clone()) } } }
+    if !is_large(s.spec) { return [s.fix_question(ids, trouble, before)] }
+    if failed.is_empty() { return [s.fix_question(some_of(s.owners(files_named(code, trouble)), 6), trouble, before)] }
+    // When most of it goes wrong, that has one cause, and a few that look different show it.
+    if failed.len() > 20 && failed.len() * 2 > s.all() {
+        let (some, more, whys): (Vec<std.json.Value>, Vec<std.json.Value>, Vec<str>) = ([], [], [])
+        for x in failed { let w = first(text(x, "why"), 60); if whys.contains(w) { more.push(x.clone()) } else { whys.push(w); some.push(x.clone()) } }
+        some.append_move(more)
+        some = some.slice(0, 12)
+        let few: Vec<str> = []
+        for x in some { for p in s.about(x, code) { if !few.contains(p) { few.push(p.clone()) } } }
+        return [s.fix_question(few, "Most of it goes wrong, so look for the one cause that these have in common.\n${s.those_said(some, failed.len(), logs)}", before)]
+    }
+    // Pieces that use each other go together, because what goes wrong in one is seen in the other. At most eight questions: what is
+    // left over comes the next time.
+    ids = side_by_side(ids, list(s.spec, "pieces"))
+    let each = std.num.min(6, std.num.max(2, (ids.len() + 7) / 8))
+    let out: Vec<Question> = []
+    let i: u64 = 0
+    while i < ids.len() && out.len() < 8 {
+        let mine = ids.slice(i, std.num.min(ids.len(), i + each))
+        i += each
+        let some = failed.filter { x => s.about(x, code).any { p => mine.contains(p) } }
+        out.push(s.fix_question(mine, s.those_said(some.slice(0, std.num.min(some.len(), 15)), failed.len(), logs), before))
+    }
+    // What a command says, and no file of a piece is named in it.
+    let other = failed.filter { x => s.about(x, code).is_empty() }
+    if !other.is_empty() { out.push(s.fix_question([], s.those_said(other.slice(0, std.num.min(other.len(), 15)), failed.len(), logs), before)) }
+    out
+}
+/// In the order of their names, except that what uses each other comes one after the other.
+priv fn side_by_side(ids: Vec<str>, pieces: Vec<std.json.Value>) -> Vec<str> {
+    let left = ids.clone()
+    left.sort()
+    let near: Vec<(str, str)> = []
+    for p in pieces { if ids.contains(text(p, "id")) { for u in texts(p, "uses") { if ids.contains(u) { near.push((text(p, "id"), u.clone())); near.push((u.clone(), text(p, "id"))) } } } }
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while !left.is_empty() {
+        out.push(left[0].clone())
+        left.retain { x => !out.contains(x) }
+        while i < out.len() {
+            for n in near { if n.0 == out[i] && !out.contains(n.1) { out.push(n.1.clone()) } }
+            i += 1
+        }
+        left.retain { x => !out.contains(x) }
+    }
+    out
+}
+test "what uses each other is put right together" {
+    let v = json_in("{\"pieces\":[{\"id\":\"a\",\"uses\":[\"d\"]},{\"id\":\"b\"},{\"id\":\"c\",\"uses\":[\"b\"]},{\"id\":\"d\"}]}") ?? .Null
+    assert side_by_side(["d", "c", "b", "a"], list(v, "pieces")) == ["a", "d", "b", "c"]
+}

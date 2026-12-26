@@ -101,7 +101,9 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         _ => { if among(words[0], "help --help -h") { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; 0 } else { tell(USAGE); 2 } }
     }
 }
-fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } { saved(root) ?? { fail Stopped { why: NOTHING_YET } } }
+fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } {
+    for name in ["given.spec.json", ".given/plan.json", "checks/tester.json"] { if both_in(std.sys.Fs.read_text("$root/$name") ?? "") > 0 { fail Stopped { why: "Git couldn't put the work of two people together by itself. I can: given build" } } }
+    saved(root) ?? { fail Stopped { why: NOTHING_YET } } }
 /// What the AI wanted for a file that a person had changed. Without that, the file is the AI's again, as it is.
 fn State.take(mut s: State, file: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let path = if file.starts_with("out/") && !is_theirs(s.root) { cut(file, 4, file.len()) } else { file.clone() }
@@ -111,7 +113,7 @@ fn State.take(mut s: State, file: str) needs { std.sys.Env, std.sys.Fs, std.sys.
     let now = std.sys.Fs.read_text(at) ?? { fail Stopped { why: "There is no $name." } }
     if std.sys.Fs.exists(wants)? { now = std.sys.Fs.read_text(wants) ?? now; std.sys.write_text(at, now)?; std.sys.Fs.remove(wants)?; tell("$name is now what the AI wanted. To see if that is right: given check") }
     else { tell("From now on, $name can be changed by the AI again. Now it stays as it is.") }
-    s.wrote.insert(path, hash_of(now))
+    s.wrote.insert(path, marks_of(now))
     s.save()?
 }
 /// The checks of the files that were named, or all of them.

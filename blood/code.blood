@@ -64,10 +64,40 @@ Rules:
 - Where the spec leaves the choice, pieces live in folders that a newcomer would expect."##
 
 fn plan_question(root: str, spec: std.json.Value, links: Vec<Linked>, here: str, was: str) -> Question needs { std.sys.Fs } fails { std.sys.IoError } {
-    Question { to: "the layout of the project", role: "layout", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}${shown_to_ai(links)}$was", pictures: pictures_in(root, links)? }
+    Question { to: "the layout of the project", role: "layout", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${seen_over(spec)}${if is_large(spec) && was.is_empty() { "\n\n$PLAN_MANY" } else { "" }}${shown_to_ai(links)}$was", pictures: pictures_in(root, links)? }
 }
 
+const PLAN_MANY: str = r##"This app has many pieces, and your answer has to stay short enough to give, so:
+- "has" is one or two lines: the exported names with their types, and which files it gets things from. Types that several pieces need are in a shared file, and "has" only names them.
+- Of the files that no single piece has, write out only those without which the pieces can't be written: manifests, configuration, types, helpers, and the look. A file that puts others together, such as what starts the app or lists what there is, is in "owns" of the piece whose Given file links to those others. It is written with the pieces, by somebody who sees what you say about it. Say there which names it gets from where.
+- When every piece of a kind has the same names in its file, whoever puts them together needs to know only that. So give files of one kind one shape."##
+const PLAN_PART: str = r##"It is a large project, so answer with only what is different. plan.json has only the keys that change: what you leave out stays as it is. Under "owns" are only the pieces whose files change or are new, each with all its files. Of the other files, answer only with those that have to be different, each whole. "gone" in plan.json is a list of paths of files that belong to no piece and that nothing needs any more. When nothing has to change, answer with an empty plan.json: {}"##
+
 pub struct Plan { v: std.json.Value, shared: Vec<Source> }
+fn Plan.is_large(p: Plan) -> bool { let n = encoded(p.v).len(); for f in p.shared { n += f.text.len() }; n > ROOM / 2 }
+/// The layout with what somebody says is different.
+fn Plan.changed(p: Plan, by: Plan, spec: std.json.Value) -> Plan {
+    let ids = list(spec, "pieces").map { x => text(x, "id") }
+    let gone = texts(by.v, "gone")
+    let new = list(by.v, "owns")
+    let owns = list(p.v, "owns").filter { o => ids.contains(text(o, "piece")) && !(new.any { n => text(n, "piece") == text(o, "piece") }) }
+    for n in new { owns.push(n.clone()) }
+    // In the order of the spec, so that git can put together what two people changed.
+    let sorted: Vec<std.json.Value> = []
+    for id in ids { for o in owns { if text(o, "piece") == id { sorted.push(o.clone()) } } }
+    let v = p.v.clone()
+    if by.v is .Object { keys, values } { for i in 0..keys.len() { if !among(keys[i], "owns gone") { v = with(v, keys[i], encoded(values[i])) } } }
+    let shared = p.shared.filter { f => !gone.contains(f.path) && !(by.shared.any { n => n.path == f.path }) }
+    for f in by.shared { shared.push(f.clone()) }
+    Plan { v: with(v, "owns", "[${std.text.join(sorted.map { o => encoded(o) }, ",")}]"), shared }
+}
+test "only what is different in a layout is put in" {
+    let a = Plan { v: json_in("{\"setup\":[\"x\"],\"owns\":[{\"piece\":\"a\",\"n\":1},{\"piece\":\"b\"},{\"piece\":\"old\"}]}") ?? .Null, shared: [Source { path: "1", text: "" }, Source { path: "2", text: "" }] }
+    let b = Plan { v: json_in("{\"opens\":\"y\",\"owns\":[{\"piece\":\"a\",\"n\":2}],\"gone\":[\"1\"]}") ?? .Null, shared: [Source { path: "2", text: "new" }] }
+    let c = a.changed(b, json_in("{\"pieces\":[{\"id\":\"a\"},{\"id\":\"b\"}]}") ?? .Null)
+    assert encoded(c.v) == "{\"setup\":[\"x\"],\"owns\":[{\"piece\":\"a\",\"n\":2},{\"piece\":\"b\"}],\"opens\":\"y\"}"
+    assert c.shared.len() == 1 && c.shared[0].text == "new"
+}
 
 fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
     let out = wrong_with_copies(p.v, spec)
@@ -112,7 +142,8 @@ fn port_name(s: str) -> bool {
 fn safe_path(p: str) -> bool { !p.is_empty() && !p.starts_with("/") && !p.starts_with("..") && !p.contains("/../") && !p.contains("\\") && !(on_windows() && p.contains(":")) && !p.starts_with(".given") && tidy(p) == p }
 
 /// `there`: the only files it may name, when the code was there first and none is to be written.
-fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut ai: Ai) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// `was`: the layout that the answer changes, when it has only what is different. `code`: what whoever answers may ask to see.
+fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, was: Option<Plan>, code: Vec<Source>, mut ai: Ai) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let said = first.clone()
     let q = q.clone()
     let last_wrong = ""
@@ -120,10 +151,12 @@ fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut
         let shared: Vec<Source> = []
         let v: Option<std.json.Value> = .None
         for f in files_in(said) { if f.path == "plan.json" { v = json_in(f.text) } else { shared.push(f.clone()) } }
-        let wrong: Vec<str> = ["There is no plan.json that can be read."]
+        let wrong: Vec<str> = [if is_cut(said) { "Your answer ends in the middle. It has to end with a line === END. If it was too long, write shorter." } else { "There is no plan.json that can be read." }]
         if v is .Some(x) {
             let p = Plan { v: x.clone(), shared }
+            if was is .Some(w) { p = w.changed(p, spec) }
             wrong = wrong_with_plan(p, spec)
+            if is_cut(said) { wrong.push("Your answer ends in the middle: there is no line === END.") }
             if !there.is_empty() {
                 for path in p.paths() { if !there.contains(path) { wrong.push("$path isn't in the project. Name only files that are there.") } }
                 if !p.shared.is_empty() { wrong.push("The code is there already, so answer with plan.json and no other file.") }
@@ -132,24 +165,31 @@ fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut
         }
         last_wrong = std.text.join(wrong, "\n  - ")
         q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files.")
-        said = ai.ask(q)?
+        let one: Vec<Question> = [q.clone()]
+        said = ai.ask_seeing(mut one, spec, code)?[0].clone()
     }
     fail Stopped { why: "The AI didn't manage to lay out the project. This was still wrong:\n  - ${last(last_wrong, 1500)}\nSay in the files how it is made and started, and build again." }
 }
 
-/// The question for each piece that has code. `now`: the code it has, when that has to change. `theirs`: it was there first.
-fn piece_questions(root: str, spec: std.json.Value, links: Vec<Linked>, plan: Plan, now: Vec<Source>, theirs: bool) -> Vec<(str, Question)> needs { std.sys.Fs } fails { std.sys.IoError } {
+/// The question for each of the pieces in `wanted` that has code. `now`: the code it has, when that has to change. `theirs`: it was there first.
+fn piece_questions(root: str, spec: std.json.Value, links: Vec<Linked>, plan: Plan, now: Vec<Source>, theirs: bool, wanted: Vec<str>) -> Vec<(str, Question)> needs { std.sys.Fs } fails { std.sys.IoError } {
     let shown = std.text.join(plan.shared.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
     // The same for every piece and first, so that an AI only has to read it once.
     let same = "Below is the spec of an app, and how its project is laid out. You write one piece of it. Others write the other pieces at this moment, from the same spec and layout, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.\n\n$FILES_HOW\n\nThe spec:\n${encoded(spec)}\n\nThe layout:\n${encoded(plan.v)}\n\nThe files that are already written:\n$shown=== END\n\n"
     let out: Vec<(str, Question)> = []
+    let large = is_large(spec)
     for o in list(plan.v, "owns") {
         let id = text(o, "piece")
         let paths = list(o, "files").map { f => text(f, "path") }
-        if paths.is_empty() { continue }
+        if paths.is_empty() || !wanted.contains(id) { continue }
+        if large {
+            let has = encoded(o)
+            same = "Below is what you need of the spec of an app, and of how its project is laid out. You write one piece of it. Others write the other pieces at this moment, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.\n\n$FILES_HOW\n\nThe spec:\n${seen_from(spec, [id.clone()])}\n\nThe layout:\n${layout_from(plan.v, spec, [id.clone()])}\n\nThe files that are already written:\n${files_shown(plan.shared.map { f => (if has.contains(f.path) { 0u64 } else { 1u64 }, f.clone()) }, ROOM)}\n\n"
+        }
         let old = std.text.join(now.filter { f => paths.contains(f.path) }.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
+        let two = if both_in(old) > 0 { BOTH_THERE } else { "" }
         let before = if old.is_empty() { "" } else { "\n\nThis is what is there now. Change what has to change, and leave the rest as it is${if theirs { ", to the letter. It is a person's code, who reads your change line by line. Change only the lines without which it wouldn't do what the spec says, and nothing that you would only have done otherwise or more safely. A file that does its part already is written out as it is" } else { "" }}:\n$old=== END" }
-        out.push((id.clone(), Question { to: id.clone(), role: "code", system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.${shown_to_ai(linked_for(spec, id, links))}$before", pictures: pictures_in(root, linked_for(spec, id, links))? }))
+        out.push((id.clone(), Question { to: id.clone(), role: "code", system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.${shown_to_ai(linked_for(spec, id, links))}$before$two", pictures: pictures_in(root, linked_for(spec, id, links))? }))
     }
     out
 }

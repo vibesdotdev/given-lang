@@ -367,8 +367,18 @@ const PLAN_LATER: str = "A piece that is new gets new files, where this project 
 /// For whoever puts it right.
 const FIX_THERE: str = "\n\nThe code is a person's, who reads your change line by line and then takes it or not. Change only the lines that have to be different for what went wrong, and leave everything else to the letter: their style, their comments, and what you would have done otherwise."
 
-/// The code that an AI needs to see to put something right: all of it, or as much as fits, first what these pieces own.
-fn State.code_for(s: State, pieces: Vec<str>) -> str needs { std.sys.Fs } {
+/// The code that an AI needs to see to put something right: all of it, or as much as fits, first what these pieces own. Of a large
+/// app it is only what may have to do with it: also the files that are named in `said`, what the pieces use, and what no piece owns.
+fn State.code_for(s: State, pieces: Vec<str>, said: str) -> str needs { std.sys.Fs } {
+    if is_large(s.spec) {
+        let all = s.code()
+        let used: Vec<str> = []
+        for p in list(s.spec, "pieces") { if pieces.contains(text(p, "id")) { used.append_move(texts(p, "uses")) } }
+        let (mine, named, near) = (s.paths_of(pieces), files_named(all, said), s.paths_of(used))
+        let shared = s.plan.shared.map { f => f.path.clone() }
+        let ranked: Vec<(u64, Source)> = all.map { f => (if mine.contains(f.path) { 0u64 } else if named.contains(f.path) { 1u64 } else if near.contains(f.path) || shared.contains(f.path) { 2u64 } else { 3u64 }, f.clone()) }
+        return "${files_shown(ranked.filter { f => f.0 < 3 }, MOST)}\n\nThese are there as well. To see one, ask for it as described above:\n${std.text.join(ranked.filter { f => f.0 == 3 }.map { f => f.1.path.clone() }, "\n")}"
+    }
     let first: Vec<str> = []
     for o in list(s.plan.v, "owns") { if pieces.contains(text(o, "piece")) { for f in list(o, "files") { first.push(text(f, "path")) } } }
     let all = s.code()
@@ -379,6 +389,12 @@ fn State.code_for(s: State, pieces: Vec<str>) -> str needs { std.sys.Fs } {
         if !out.is_empty() && out.len() + f.text.len() > 2 * MOST { not.push(f.path.clone()) } else { out.push("=== FILE ${f.path}\n${f.text}${if f.text.ends_with("\n") { "" } else { "\n" }}") }
     } }
     "$out=== END${if not.is_empty() { "" } else { "\nThese files are there too, and too much to show here: ${std.text.join(not, ", ")}" }}"
+}
+
+priv fn State.paths_of(s: State, pieces: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in list(s.plan.v, "owns") { if pieces.contains(text(o, "piece")) { for f in list(o, "files") { out.push(text(f, "path")) } } }
+    out
 }
 
 test "what looks like a secret isn't shown, and ordinary code is" {

@@ -31,6 +31,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq musl-dev
       - run: .github/build-binary.sh ${{ matrix.name }}
       - run: try/loop.sh dist/${{ matrix.name }}/given
+      - run: try/large.sh dist/${{ matrix.name }}/given
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }
 
@@ -59,6 +60,7 @@ jobs:
         with: { name: windows-x64-parts, path: dist }
       - run: .github/build-binary.sh windows-x64
       - run: try/loop.sh dist/windows-x64/given.exe
+      - run: try/large.sh dist/windows-x64/given.exe
       - run: try/install.sh dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: given-windows-x64, path: dist/given-windows-x64.tar.gz, if-no-files-found: error }

@@ -68,8 +68,10 @@ fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { St
         let (path, by) = todo[i].clone()
         i += 1
         if path.starts_with("..") { fail Stopped { why: "$by links to $path, which is outside the folder of $main." } }
-        let text = std.sys.Fs.read_text("$root/$path") ?? { fail Stopped { why: if by.is_empty() { NO_MAIN } else { "$by links to $path, and there is no such file." } } }
-        let s = Source { path: path.clone(), text: text.replace("\r\n", "\n") }
+        let text = (std.sys.Fs.read_text("$root/$path") ?? { fail Stopped { why: if by.is_empty() { NO_MAIN } else { "$by links to $path, and there is no such file." } } }).replace("\r\n", "\n")
+        let both = both_in(text)
+        if both > 0 { fail Stopped { why: "Two people changed the same lines of $path, and git left both there, from line $both. Only you can say which it is: make of it what you want, take out the lines with <<<<<<<, ======= and >>>>>>>, and do this again." } }
+        let s = Source { path: path.clone(), text }
         for l in links_in(s) { if !(todo.any { t => t.0 == l }) { todo.push((l.clone(), path.clone())) } }
         out.push(s)
     }

@@ -1,0 +1,149 @@
+namespace given
+
+// The work of two people, put together by git. Most of it git does by itself, because there is a small file for each thing. Where
+// both changed the same lines, git leaves both there, between marks. In the files that are Given's own that is put right here, and
+// what both of them had a hand in is looked at again by the next build. In what a person wrote, only a person can say.
+
+priv fn is_mark(l: str) -> bool { l.starts_with("<<<<<<< ") || l.starts_with("||||||| ") || l.starts_with(">>>>>>> ") || l == "=======" || l == "|||||||" }
+/// On Windows git can give a file the line ends of Windows. It says the same with them.
+priv fn split_up(text: str) -> Vec<str> { text.replace("\r\n", "\n").split("\n") }
+/// Git left the lines of both in here. The first line that says so, or 0.
+fn both_in(text: str) -> u64 {
+    if !text.contains("<<<<<<< ") || !text.contains(">>>>>>> ") { return 0 }
+    let (n, from, half): (u64, u64, bool) = (0, 0, false)
+    for l in split_up(text) {
+        n += 1
+        if l.starts_with("<<<<<<< ") { from = n; half = false } else if l == "=======" { half = true } else if l.starts_with(">>>>>>> ") && from > 0 && half { return from }
+    }
+    0
+}
+/// What each of them has.
+priv fn sides(text: str) -> (str, str) {
+    let (a, b): (Vec<str>, Vec<str>) = ([], [])
+    let in_: u64 = 0
+    for l in split_up(text) {
+        if l.starts_with("<<<<<<< ") { in_ = 1 } else if l.starts_with("|||||||") && in_ == 1 { in_ = 2 } else if l == "=======" && in_ > 0 { in_ = 3 } else if l.starts_with(">>>>>>> ") && in_ == 3 { in_ = 0 }
+        else { if in_ < 2 { a.push(l.clone()) }; if in_ == 0 || in_ == 3 { b.push(l.clone()) } }
+    }
+    (std.text.join(a, "\n"), std.text.join(b, "\n"))
+}
+
+/// A file as an AI wrote it, as a short mark for each line. So when git puts two of those together, it does the same with the marks
+/// as with the file, and what a person changed is still known.
+fn marks_of(text: str) -> str {
+    let lines = split_up(text)
+    let out = ""
+    for i in 0..lines.len() {
+        let ends = i + 1 < lines.len()
+        if !ends && lines[i].is_empty() { continue }
+        out.push(if is_mark(lines[i]) { "${lines[i]}\n" } else { "${cut(hash_of(lines[i]), 0, 8)}${if ends { "" } else { "!" }}\n" })
+    }
+    out
+}
+/// `mark` can also be one for the whole file, as it is for what isn't text.
+fn is_as_written(mark: str, now: [u8]) -> bool { mark.contains(hash_of_bytes(now)) || mark.contains(hash_of(std.text.from_utf8_lossy(now))) || marks_of(std.text.from_utf8_lossy(now)) == mark }
+
+/// Two lists of things that say where they come from. When both people changed what comes from the same line, neither is taken, and
+/// then that line is read again.
+priv fn lists_of_both(a: Vec<std.json.Value>, b: Vec<std.json.Value>) -> str {
+    let (as_, bs) = (a.map { x => bare(x) }, b.map { x => bare(x) })
+    let only_a = a.filter { x => !bs.contains(bare(x)) }
+    let only_b = b.filter { x => !as_.contains(bare(x)) }
+    let out: Vec<str> = []
+    for x in a { if !(only_a.any { o => encoded(o) == encoded(x) }) || !(only_b.any { y => are_about_the_same(x, y) }) { out.push(encoded(x)) } }
+    for y in only_b { if !(only_a.any { x => are_about_the_same(x, y) }) { out.push(encoded(y)) } }
+    "[${std.text.join(out, ",")}]"
+}
+priv fn are_about_the_same(x: std.json.Value, y: std.json.Value) -> bool { let from = texts(y, "from"); !text(x, "thing").is_empty() && text(x, "thing") == text(y, "thing") || (texts(x, "from").any { f => from.contains(f) }) }
+/// One spec of two, and the pieces that both changed.
+fn spec_of_both(a: std.json.Value, b: std.json.Value) -> (std.json.Value, Vec<str>) {
+    let v = a.clone()
+    let both: Vec<str> = []
+    let pieces = list(a, "pieces")
+    for p in list(b, "pieces") {
+        let id = text(p, "id")
+        if !(pieces.any { o => text(o, "id") == id }) { pieces.push(p.clone()); continue }
+        if !(pieces.any { o => text(o, "id") == id && bare(o) == bare(p) }) { both.push(id) }
+    }
+    v = with(v, "pieces", "[${std.text.join(pieces.map { p => encoded(p) }, ",")}]")
+    for k in ["remembers", "always", "examples", "to_look_at"] { v = with(v, k, lists_of_both(list(a, k), list(b, k))) }
+    if at(a, "runs") is .Some(x) { if at(b, "runs") is .Some(y) {
+        let runs = x.to_owned()
+        for k in ["development", "production", "checking", "code", "secrets"] { runs = with(runs, k, lists_of_both(list(x, k), list(y, k))) }
+        v = with(v, "runs", encoded(runs))
+    } }
+    for k in ["chosen", "programs"] { let all = texts(a, k); for c in texts(b, k) { if !all.contains(c) { all.push(c.clone()) } }; v = with(v, k, quoted_list(all)) }
+    (v, both)
+}
+
+const NOT_JSON: str = "can't be read any more. If you use git, take back the one that you had: git checkout HEAD -- "
+/// Puts right what git couldn't, in the files that are Given's own. True when there was something.
+fn put_together(root: str) -> bool needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let any = false
+    for name in ["given.spec.json", ".given/plan.json", "checks/tester.json"] {
+        let whole = std.sys.Fs.read_text("$root/$name") ?? ""
+        if whole.trim().is_empty() { continue }
+        if both_in(whole) == 0 { if json_in(whole).is_none() { fail Stopped { why: "$name $NOT_JSON$name" } }; continue }
+        let two = sides(whole)
+        let a = json_in(two.0) ?? { fail Stopped { why: "$name $NOT_JSON$name" } }
+        let b = json_in(two.1) ?? { fail Stopped { why: "$name $NOT_JSON$name" } }
+        any = true
+        let v = a.clone()
+        if name == "given.spec.json" {
+            let got = spec_of_both(a, b)
+            v = got.0.clone()
+            // Without what they said when the app was made, these files count as changed.
+            for id in got.1 { try { std.sys.Fs.remove("$root/.given/made/$id.given")? } catch { std.sys.IoError { .. } => {} } }
+        }
+        if name == ".given/plan.json" {
+            let owns = list(a, "owns")
+            for o in list(b, "owns") { if !(owns.any { x => text(x, "piece") == text(o, "piece") }) { owns.push(o.clone()) } }
+            v = with(a, "owns", "[${std.text.join(owns.map { o => encoded(o) }, ",")}]")
+        }
+        std.sys.write_text("$root/$name", "${pretty(v)}\n")?
+    }
+    for p in paths_in("$root/checks/tester", "") {
+        let whole = std.sys.Fs.read_text("$root/checks/tester/$p") ?? continue
+        if both_in(whole) > 0 { any = true; std.sys.write_text("$root/checks/tester/$p", sides(whole).0)? }
+    }
+    any
+}
+/// The code that both changed: what an AI wrote is written again, and what a person had a hand in is theirs to put right.
+fn State.of_both(mut s: State) needs { std.sys.Fs } fails { Stopped } {
+    let hand: Vec<str> = []
+    for f in s.code() {
+        if both_in(f.text) == 0 { continue }
+        if s.is_yours(f.path) { hand.push(called(s.root, f.path)); continue }
+        let of = "plan"
+        for o in list(s.plan.v, "owns") { if (list(o, "files").any { x => text(x, "path") == f.path }) { of = "code/${text(o, "piece")}" } }
+        s.from.remove(of)
+    }
+    if hand.is_empty() { return }
+    fail Stopped { why: "Two people changed the same lines of ${std.text.join(hand, ", ")}, and at least one of them did it by hand. Git left both there, between the lines with <<<<<<< and >>>>>>>. Make of it what it should be, take out those lines, and build again. Or let the AI do it, from what both of you wrote: given take ${std.text.join(hand, " ")}, and then given build." }
+}
+const BOTH_THERE: str = "\n\nSome of these files have lines <<<<<<<, ======= and >>>>>>> in them. There git couldn't put the work of two people together, and left both. Write those files so that they do what both of them want, without these lines."
+
+test "what git left of two people is known, and each side can be read" {
+    let t = "a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\nd"
+    assert both_in(t) == 2 && both_in("a\n=======\nb") == 0
+    let two = sides(t)
+    assert two.0 == "a\nb\nd" && two.1 == "a\nc\nd"
+    assert sides("<<<<<<< x\nb\n||||||| base\no\n=======\nc\n>>>>>>> y").0 == "b"
+}
+test "a file is as it was written, also after git put it together" {
+    let t = "one\ntwo\n"
+    assert is_as_written(marks_of(t), std.bytes.of_str(t))
+    let windows = t.replace("\n", "\r\n")
+    assert is_as_written(marks_of(t), std.bytes.of_str(windows)) && is_as_written(hash_of(t), std.bytes.of_str(windows))
+    assert is_as_written(hash_of(t), std.bytes.of_str(t))
+    assert !is_as_written(marks_of(t), std.bytes.of_str("one\ntwo"))
+    let both = "one\n<<<<<<< HEAD\ntwo\n=======\nthree\n>>>>>>> x\n"
+    assert marks_of(both) == "${marks_of("one\n")}<<<<<<< HEAD\n${marks_of("two\n")}=======\n${marks_of("three\n")}>>>>>>> x\n"
+}
+test "one spec of two: what only one changed is kept, and what both changed is read again" {
+    let a = json_in("{\"pieces\":[{\"id\":\"a\",\"does\":\"1\"},{\"id\":\"b\",\"does\":\"1\"}],\"always\":[{\"says\":\"x\",\"from\":[\"m:1\"]},{\"says\":\"mine\",\"from\":[\"m:2\"]}]}") ?? .Null
+    let b = json_in("{\"pieces\":[{\"id\":\"a\",\"does\":\"2\"},{\"id\":\"b\",\"does\":\"1\"},{\"id\":\"c\"}],\"always\":[{\"says\":\"x\",\"from\":[\"m:1\"]},{\"says\":\"theirs\",\"from\":[\"m:2\"]},{\"says\":\"new\",\"from\":[\"m:3\"]}]}") ?? .Null
+    let (v, both) = spec_of_both(a, b)
+    assert both == ["a"] && list(v, "pieces").len() == 3
+    assert std.text.join(list(v, "always").map { x => text(x, "says") }, " ") == "x new"
+}

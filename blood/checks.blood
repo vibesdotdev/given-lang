@@ -88,7 +88,7 @@ fn design_question(spec: std.json.Value, here: str, testers: Vec<Tester>, checks
     for i in 0..testers.len() { there.push("\n\nTESTER ${i + 1}, its steps:\n${text(testers[i].v, "steps")}") }
     let how = if testers.is_empty() { "" } else if checks { "\n\nThis app was tried before the spec changed, with the tester below, and many checks are written in its steps. Take it, and add only what the spec makes necessary now. Every step goes on working as it does.$there" }
         else { "\n\nThese testers have done their work on other apps, and are known to work. Take the one with which everything that the spec says and that can be noticed can be tried, also when you would have made its steps in another way, or when it takes a few more of them.$there" }
-    Question { to: "how to try the app", role: "tester", system: CODE_SYSTEM.clone(), asks: "$DESIGN_HOW\n\n$TESTER_RUNS\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$how", is_quick: true }
+    Question { to: "how to try the app", role: "tester", system: CODE_SYSTEM.clone(), asks: "$DESIGN_HOW\n\n$TESTER_RUNS\n\nThis computer:\n$here\n\nThe spec:\n${seen_over(spec)}$how", is_quick: true }
 }
 /// The tester: its files, how to run it, and which steps it knows.
 struct Tester { v: std.json.Value, files: Vec<Source> }
@@ -227,14 +227,18 @@ test "a tester is designed, or one that is there is taken" {
 
 /// A question for each piece that has something to try, or two or three when there is much of it.
 /// `old`: the checks there are, when they are still in the steps of this tester. They stay, except for what has to be different.
-fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester, old: Vec<std.json.Value>, cannot: Vec<std.json.Value>) -> Vec<(str, Question)> {
+/// Only of the pieces in `wanted`.
+fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester, old: Vec<std.json.Value>, cannot: Vec<std.json.Value>, wanted: Vec<str>) -> Vec<(str, Question)> {
     let places = std.text.join(list(plan.v, "places").map { p => "${text(p, "name")}: ${text(p, "is")}" }, "\n")
-    let same = "$CHECK_HOW\n\nThe places of the app:\n$places\nPeople start with: ${text(plan.v, "opens")}\n\nThe steps:\n${text(tester.v, "steps")}\n\nThe spec of the whole app:\n${encoded(spec)}\n\n"
+    let large = is_large(spec)
+    let how = "$CHECK_HOW\n\nThe places of the app:\n$places\nPeople start with: ${text(plan.v, "opens")}\n\nThe steps:\n${text(tester.v, "steps")}\n\nThe spec of the whole app:\n"
+    let same = if large { "" } else { "$how${encoded(spec)}\n\n" }
     let out: Vec<(str, Question)> = []
     for p in list(spec, "pieces") {
         let id = text(p, "id")
-        if list(p, "has_to").is_empty() && !(list(spec, "examples").any { e => text(e, "piece") == id }) && !(list(spec, "always").any { a => texts(a, "for").contains(id) }) { continue }
+        if !wanted.contains(id) || list(p, "has_to").is_empty() && !(list(spec, "examples").any { e => text(e, "piece") == id }) && !(list(spec, "always").any { a => texts(a, "for").contains(id) }) { continue }
         let mine = old.filter { c => text(c, "piece") == id }
+        if large { same = "$how${seen_to_try(spec, id)}\n\n" }
         let before = if mine.is_empty() { "" } else { "\n\nThese checks are there already, and the spec has changed since. Whoever reads them has read these, so they stay as they are unless the spec makes them wrong. Answer under \"checks\" with nothing but the new ones, and the ones that have to be different, whole and with the id they have. Add \"gone\": the ids of those that show nothing any more. Most often that is very little, or nothing at all. \"cannot\" is the whole list again, word for word where it is still so.\n${std.text.join(mine.map { c => encoded(c) }, "\n")}\n\nWhat can't be checked, until now:\n${std.text.join(cannot.filter { c => text(c, "piece") == id }.map { c => encoded(c) }, "\n")}" }
         // What there is much to say about is divided, because the longest answer is waited for. A change is small already.
         let all = list(p, "has_to")
@@ -297,7 +301,7 @@ test "a piece with much to check is divided, and each part of it is asked for on
     let many: Vec<str> = []
     for i in 0..30 { many.push("{\"says\":\"thing $i.\"}") }
     let spec = json_in("{\"pieces\":[{\"id\":\"a\",\"has_to\":[${std.text.join(many.slice(0, 13), ",")}]},{\"id\":\"b\",\"has_to\":[${std.text.join(many.slice(0, 3), ",")}]}],\"examples\":[{\"piece\":\"a\",\"says\":\"for example\"}]}") ?? .Null
-    let qs = check_questions(spec, Plan { v: .Null, shared: [] }, Tester { v: .Null, files: [] }, [], [])
+    let qs = check_questions(spec, Plan { v: .Null, shared: [] }, Tester { v: .Null, files: [] }, [], [], ["a", "b"])
     assert std.text.join(qs.map { q => q.0.clone() }, " ") == "a a b"
     let mine = qs.map { q => let t = q.1.asks; let from = t.find("exactly this part") ?? 0; cut(t, from, t.find("Somebody else") ?? t.len()) }
     for x in ["thing 0.", "thing 6.", "thing 7.", "thing 12.", "for example"] { assert mine[0].contains(x) != mine[1].contains(x) }
