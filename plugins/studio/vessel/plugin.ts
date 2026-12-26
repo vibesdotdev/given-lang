@@ -1,12 +1,12 @@
 // Given Studio as an app in Vessel, the shell of Vibes Desktop. It is the same panel as in the browser, and it talks to a
-// given-studio that runs on this computer. What the desktop has to allow for that is in VESSEL.md.
+// given-studio that runs on this computer. That one opens it, and says its own address: see VESSEL.md.
+// Vessel checks these descriptions when it gets them. Its own package is big, so nothing here comes from it.
 import { createRuntimeAsset, createRuntimePlugin, loader } from '@vibesdotdev/kernel'
-import { vesselAppDescriptorSchema, vesselSurfaceDescriptorSchema } from '@vibesdotdev/vessel/schemas'
 import * as z from 'zod/v4'
 
-const owner = { packageName: 'given-studio', entrypoint: './Studio.svelte' }
+const owner = { packageName: 'given-studio', entrypoint: './vessel.plugin' }
 
-export const givenStudioApp = vesselAppDescriptorSchema.parse({
+export const givenStudioApp = {
   kind: 'vessel/app',
   id: 'given.studio',
   name: 'Given Studio',
@@ -15,17 +15,16 @@ export const givenStudioApp = vesselAppDescriptorSchema.parse({
   identity: { glyph: 'lucide:sparkle', accent: 'teal' },
   category: 'app',
   launch: { type: 'vessel-surface', surfaceId: 'given.studio.surface', initialState: {} },
-  availability: { status: 'unknown', summary: 'It asks for the address that given-studio shows.' },
+  availability: { status: 'unknown', summary: 'To open it, type given-studio in the folder of an app.' },
   defaultWindow: { x: 96, y: 64, width: 1240, height: 800, minWidth: 480, minHeight: 480 },
-  // The desktop may only show one address, so there is one app at a time.
   instances: { policy: 'single' },
   tags: ['given', 'apps', 'studio'],
   workLocations: ['computer', 'vessel'],
   readinessAreaIds: [],
   setupStepIds: [],
-})
+}
 
-export const givenStudioSurface = createRuntimeAsset(vesselSurfaceDescriptorSchema.parse({
+export const givenStudioSurface = createRuntimeAsset({
   kind: 'vessel/surface',
   id: 'given.studio.surface',
   name: 'Given Studio',
@@ -43,7 +42,7 @@ export const givenStudioSurface = createRuntimeAsset(vesselSurfaceDescriptorSche
   secondaryAudiences: ['builder'],
   technicalLanguagePolicy: 'hide',
   promotionGate: 'In the desktop, something in a running app is clicked, a comment is written, and the rebuilt app is shown.',
-}))
+})
 
 export const givenStudioPlugin = createRuntimePlugin({
   id: 'given-studio',
@@ -51,6 +50,7 @@ export const givenStudioPlugin = createRuntimePlugin({
   description: 'Say what should be different in an app that Given made, by clicking on it.',
   dependencies: ['vessel'],
   descriptors: [givenStudioApp, givenStudioSurface],
-  loaders: [loader(givenStudioSurface.id, { kind: 'vessel/surface', scope: 'browser' }, async () => ({ impl: (await import('./panel/Studio.svelte')).default }))],
+  // Only read when the window opens: the desktop's host, which has no page, loads this file too.
+  loaders: [loader(givenStudioSurface.id, { kind: 'vessel/surface', scope: 'browser' }, async () => ({ impl: (await import('./surface.ts')).default }))],
 })
 export default givenStudioPlugin

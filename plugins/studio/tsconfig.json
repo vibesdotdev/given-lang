@@ -3,7 +3,7 @@
   "compilerOptions": {
     "target": "ES2024", "lib": ["ES2024", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler",
     "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true,
-    "noEmit": true, "skipLibCheck": true, "types": ["node", "svelte"]
+    "noEmit": true, "allowJs": true, "skipLibCheck": true, "types": ["node", "svelte"]
   },
-  "include": ["host", "panel", "point"]
+  "include": ["host", "panel", "point", "vessel"]
 }

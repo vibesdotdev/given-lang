@@ -125,6 +125,8 @@ step "it runs next to something that has its port, and stops"
 if command -v git >/dev/null; then
   g() { git -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1 || no "git $* went wrong"; }
   g init .; printf 'asked\nsaid\nshaky\nbefore\nsettings\n' > .gitignore; g add -A; g commit -m one
+  # On Windows something of Given is there a second longer than the build, and writes through a file that is gone again at once.
+  echo > .given/.asking.blood-tmp-1-2; g status --porcelain; [ ! -s "$at/said" ] || no "git takes what is only there for a moment"; rm .given/.asking.blood-tmp-1-2
   g checkout -b other; printf '# hello\n\nIt says "Hello, Ana" to Ana, shouting.\nIt is quick.\n' > hello.given; run 0 build --yes; g add -A; g commit -m other
   g checkout -; printf '\nIt is friendly.\n' >> main.given; run 0 build --yes; g add -A; g commit -m mine
   g merge other -m both

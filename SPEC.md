@@ -151,7 +151,7 @@ Given is a program of Windows itself there, and does the same as elsewhere. What
 ## 6. You steer
 
 - **Given Studio** opens the app that was built. You click something, write a comment, and the comment becomes a change in the Given. You see that change, and then it builds again.
-  - The studio is a plugin, in `plugins/studio`, because Given doesn't know what a browser is. It opens in Vibes Desktop, as a Vessel plugin, and in an ordinary browser.
+  - The studio is a plugin, in `plugins/studio`, because Given doesn't know what a browser is. `given-studio` opens it in Vibes Desktop, as a Vessel plugin that it adds itself, and in an ordinary browser.
   - It uses Given the way any program can, with `--json`, which is described below. What it knows about pointing at things stays in the studio.
 - You can always edit the Given yourself, or the code. Code you changed is yours: it is checked like any other, and AI leaves it alone until you say otherwise with `given take`.
 - You can link your own code as a piece from the start.
