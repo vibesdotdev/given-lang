@@ -29,10 +29,10 @@ test "Given knows no language, tool, database, browser or AI by name" {
         assert std.text.join(found, ", ") == ""
     }
 }
-test "Given starts nothing but the shell, and in one place" {
+test "Given starts nothing but the shell, and itself, each in one place" {
     provide { std.sys.Host } {
-        let places = 0
-        for f in own_code() { places += f.text.split("std.sys.command(").len() - 1 }
-        assert places == 1
+        let started: Vec<str> = []
+        for f in own_code() { for l in f.text.split("\n") { let i = l.find("std.sys.command(") ?? continue; started.push(cut(l, i + 16, l.len())) } }
+        assert std.text.join(started, " and ") == "own_program()?) and the_shell() ?? \"sh\")"
     }
 }

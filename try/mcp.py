@@ -6,7 +6,7 @@ person is asked, and writes down all that it gets.
 --quiet: doesn't ask how far it is.
 --until, --then: when TEXT comes by, takes the call back, closes the line, or kills the server.
 --within: no call takes longer, with the time that the person thinks."""
-import json, signal, subprocess, sys, time
+import json, subprocess, sys, time
 
 opts, words = {}, sys.argv[1:]
 while words[0].startswith("--"):
@@ -15,7 +15,7 @@ while words[0].startswith("--"):
 cut = words.index("--"); server, calls = words[:cut], words[cut + 1:]
 old, says = "before" in opts, opts.get("says", "yes")
 can = {} if says == "nobody" else {"elicitation": {"form": {}}}
-p = subprocess.Popen([server[0], "mcp", *server[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+p = subprocess.Popen([server[0], "mcp", *server[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
 n = 0
 def send(v): p.stdin.write(json.dumps({"jsonrpc": "2.0", **v}) + "\n"); p.stdin.flush()
 def request(method, params, token=None):
@@ -64,7 +64,7 @@ for name, args in zip(calls[::2], calls[1::2]):
                     then = opts["then"]; del opts["until"]
                     if then == "cancel": send({"method": "notifications/cancelled", "params": {"requestId": i}}); leave = True; break
                     if then == "leave": p.stdin.close(); print("it ended with", p.wait(30)); sys.exit()
-                    if then == "kill": p.send_signal(signal.SIGKILL); p.wait(); sys.exit()
+                    if then == "kill": p.kill(); p.wait(); sys.exit()
                 continue
             if v.get("method") == "elicitation/create":
                 assert old, "the new version has no requests from the server"

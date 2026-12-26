@@ -27,7 +27,7 @@ So far it has made small apps. [SPEC.md](SPEC.md) is the plan, and what comes ne
 
 ## Try it
 
-It runs on Linux, and on a Mac with macOS 15 or later. Real apps were only made on Linux until now. You need an AI that can be used from the command line.
+It runs on Linux, and on a Mac with macOS 15 or later. You need an AI that can be used from the command line.
 
 ```sh
 curl -fsSL https://given.vibes.dev/install.sh | sh

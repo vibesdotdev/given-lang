@@ -3,14 +3,21 @@ namespace given
 // Running things. Given starts exactly one program by itself: the shell, with a command that comes from the person's
 // configuration or from the project's layout. What the command uses is none of Given's business.
 
-const ORDINARY: str = "PATH HOME USER LOGNAME SHELL LANG LC_ALL TMPDIR TERM XDG_RUNTIME_DIR XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR"
+const ORDINARY: str = "PATH HOME USER LOGNAME SHELL LANG LC_ALL TMPDIR TERM XDG_RUNTIME_DIR XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR SYSTEMROOT SYSTEMDRIVE WINDIR COMSPEC PATHEXT TEMP TMP USERPROFILE USERNAME HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 PROCESSOR_ARCHITECTURE NUMBER_OF_PROCESSORS OS"
 
 /// A command for the shell. `vars`: all it sees of the environment, or nothing for what the person themselves set up.
-fn shell(script: str, cwd: str, vars: Option<Vec<str>>, seconds: u64) -> std.sys.Command {
-    let c = std.sys.command("sh")
+fn shell(script: str, cwd: str, vars: Option<Vec<str>>, seconds: u64) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+    let c = std.sys.command(the_shell() ?? "sh")
     c.args = ["-c", script.clone()]
     c.cwd = cwd.clone()
     c.env = vars.clone()
+    if on_windows() {
+        // Quotes and "\\" in a command mean something else there on the way to the shell, so the command goes another way.
+        let all = vars.clone() ?? std.sys.Env.vars().map { v => "${v.0}=${v.1}" }
+        all.push("GIVEN_COMMAND=$script")
+        c.args = ["-c", "c=\"$$GIVEN_COMMAND\"; unset GIVEN_COMMAND; eval \"$$c\""]
+        c.env = .Some(all)
+    }
     c.timeout_ns = seconds * 1000000000
     c
 }
@@ -31,27 +38,43 @@ fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process 
 }
 
 /// The tester says a line for each check. So one that says nothing for long hangs, whatever it is made with, and isn't waited for.
-fn ran_talking(c: std.sys.Command, log: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    let silent = std.num.parse_u64(std.sys.Env.var("GIVEN_SILENT") ?? "") ?? 180
-    let step = if silent < 20 { 1 } else { 20 }
-    let most = c.timeout_ns / 1000000000
+/// `restarts`: it can ask for the app to be started again, see ASK_RESTART.
+fn Running.ran_talking(r: Running, c: std.sys.Command, log: str, restarts: bool) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let silent = 1000 * (std.num.parse_u64(std.sys.Env.var("GIVEN_SILENT") ?? "") ?? 180)
+    let step: u64 = if restarts { 200 } else if silent < 20000 { 1000 } else { 20000 }
+    let most = c.timeout_ns / 1000000
     let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true })?
     let number = "$log.pid"
     try { std.sys.write_text(number, "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} }
     let (all, still, size, hangs): (u64, u64, u64, bool) = (0, 0, 0, false)
-    try { while !hangs && all < most && child.wait_within(step * 1000000000)? is .None {
+    try { while !hangs && all < most && child.wait_within(step * 1000000)? is .None {
         all += step
         let now = size_of(log) + size_of("$log.err")
         if now == size { still += step } else { still = 0; size = now }
+        if restarts && r.restarted_when_asked() { still = 0 }
         if still >= silent { hangs = true }
-        if all % 60 == 0 { tell("  still at it, ${counted(all / 60, "minute")} so far") }
+        if all % 60000 == 0 { tell("  still at it, ${counted(all / 60000, "minute")} so far") }
     } } catch { std.sys.IoError { .. } => {} }
     let ok = if hangs { std.sys.IoChild.abort(move child); false } else { try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false } }
     try { std.sys.Fs.remove(number)? } catch { std.sys.IoError { .. } => {} }
     let said = "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim()
-    if hangs { said.push("\nIt said nothing for $silent seconds and didn't end, so it was stopped. It has to say a line when it is ready and after each check, and to end by itself, also when something goes wrong.") }
-    else if all >= most { said.push("\nThis took more than ${most / 60} minutes, so it was stopped.") }
+    if hangs { said.push("\nIt said nothing for ${silent / 1000} seconds and didn't end, so it was stopped. It has to say a line when it is ready and after each check, and to end by itself, also when something goes wrong.") }
+    else if all >= most { said.push("\nThis took more than ${most / 60000} minutes, so it was stopped.") }
     Ran { ok, said }
+}
+/// On Windows, whatever the tester starts ends with it. So there it asks this Given to start the app again, and waits.
+const ASK_RESTART: str = r##"rm -f @/restarted; : > @/restart-asked
+until [ -f @/restarted ]; do sleep 0.2; done
+cat @/restarted; [ ! -s @/restarted ]
+"##
+priv fn Running.restarted_when_asked(r: Running) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let (asked, done) = ("${r.at}/restart-asked", "${r.at}/restarted")
+    if !(std.sys.Fs.exists(asked) ?? false) { return false }
+    std.sys.Fs.remove(asked) ?? ()
+    let bad = try { restart(r.root, r.layout)? } catch { Stopped { why } => why, std.sys.IoError { path, .. } => "I can't read or write $path." }
+    // In one step, because it is waited for.
+    try { std.sys.write_text("$done.new", bad)?; std.sys.Fs.rename("$done.new", done)? } catch { std.sys.IoError { .. } => {} }
+    true
 }
 priv fn size_of(path: str) -> u64 needs { std.sys.Fs } { let s = std.sys.Fs.stat(path) ?? { return 0 }; s.len }
 
@@ -62,7 +85,7 @@ struct Running { root: str, code: str, layout: std.json.Value, checking: bool, a
 priv fn Running.at_most(r: Running, most: u64) -> u64 needs { std.sys.Fs } { seconds_left(r.root, r.ends, most) }
 
 fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
-    let whole = std.sys.Fs.resolve(root)?
+    let whole = whole_path(root)?
     let at = "$whole/.given/${if checking { "checking" } else { "running" }}"
     std.sys.Fs.make_dir_all("$at/data")?
     std.sys.Fs.make_dir_all("$at/logs")?
@@ -123,7 +146,7 @@ priv fn Running.pids(r: Running) -> Vec<u64> needs { std.sys.Fs } {
 }
 
 /// Stops what was started, the last first, and is done when it is gone. Only ever what Given itself started.
-fn Running.stop(r: Running) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+fn Running.stop(r: Running) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     r.halt()?
     if r.checking {
         if !text(r.layout, "clean").is_empty() { ran(shell(text(r.layout, "clean"), r.code, .Some(r.vars.clone()), 60), "${r.at}/logs/clean")?; () }
@@ -133,7 +156,7 @@ fn Running.stop(r: Running) needs { std.sys.Fs, std.sys.Process } fails { std.sy
     }
 }
 /// The same, and what was saved stays.
-priv fn Running.halt(r: Running) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+priv fn Running.halt(r: Running) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let pids = r.pids()
     let starts = list(r.layout, "start")
     // As it was started, with the ports it had then.
@@ -141,7 +164,8 @@ priv fn Running.halt(r: Running) needs { std.sys.Fs, std.sys.Process } fails { s
     let i = pids.len()
     while i > 0 {
         i -= 1
-        ran(shell("at='${r.at}'\npid=${pids[i]}\n$END", "", .None, 30), "${r.at}/logs/signal")?
+        if on_windows() { if i < starts.len() { end_own("${r.at}/logs/${text(starts[i], "name")}", pids[i]) } }
+        else { ran(shell("at=${in_quotes(r.at)}\npid=${pids[i]}\n$END", "", .None, 30), "${r.at}/logs/signal")?; () }
         if i < starts.len() && !text(starts[i], "stop").is_empty() { ran(shell(text(starts[i], "stop"), r.code, .Some(vars.clone()), 60), "${r.at}/logs/stop")?; () }
     }
     std.sys.write_text("${r.at}/pids", "")?
@@ -166,7 +190,10 @@ fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     let same = (std.sys.Fs.read_text(mark) ?? "") == hash_of(now)
     if r.is_copy() {
         std.sys.Fs.write("${r.at}/files", std.bytes.of_str(std.text.join(paths_here(r.root)?, "\0")))?
-        let x = ran(shell(COPY, r.root, .Some(["PATH=${std.sys.Env.var("PATH") ?? ""}", "AT=${r.at}", "SAME=${if same { "1" } else { "" }}"]), 600), "${r.at}/logs/copy")?
+        let with_ = r.vars.clone()
+        with_.push("AT=${r.at}")
+        with_.push("SAME=${if same { "1" } else { "" }}")
+        let x = ran(shell(COPY.replace("OUT_OF_TAR", OUT_OF_TAR), r.root, .Some(with_), 600), "${r.at}/logs/copy")?
         if !x.ok { fail Stopped { why: "I can't make a copy of the project to check it in. This was said:\n${last(x.said, 1000)}" } }
     }
     if same { return "" }
@@ -175,22 +202,28 @@ fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pr
         if !x.ok { return "This command from \"setup\" went wrong: $c\n${last(x.said, 6000)}" }
     }
     if r.is_copy() {
-        let x = ran(shell("tar -cf ../ready.tar .", r.code, .Some(r.vars.clone()), 600), "${r.at}/logs/copy")?
+        let x = ran(shell("tar -cf - . > ../ready.tar", r.code, .Some(r.vars.clone()), 600), "${r.at}/logs/copy")?
         if !x.ok { fail Stopped { why: "I can't keep the copy of the project. This was said:\n${last(x.said, 1000)}" } }
     }
     std.sys.write_text(mark, hash_of(now))?
     ""
 }
 fn Running.is_copy(r: Running) -> bool { r.code == "${r.at}/code" }
+/// Puts what is in $AT/files.tar in $AT/code. Windows makes no link before the file it leads to is there. So a second time makes the
+/// rest of them, and what is left then leads to something that isn't in the copy, which can't be opened on any computer.
+const OUT_OF_TAR: str = r##"if ! tar -xf - -C "$AT/code" < "$AT/files.tar" 2>/dev/null; then
+  LC_ALL=C tar -xf - -C "$AT/code" < "$AT/files.tar" 2> "$AT/links" || ! grep -v 'Cannot create symlink\|Exiting with failure' "$AT/links" >&2
+fi"##
 /// The project as it is now, over what "setup" made of it the last time when that is still right.
 const COPY: str = r##"
+# Through pipes and "<", because to some a file such as C:/x is a file on the computer C.
 set -e
 if [ -d "$AT/code" ]; then chmod -R u+rwx "$AT/code"; rm -rf "$AT/code"; fi
 mkdir -p "$AT/code"
-if [ -n "$SAME" ]; then tar -xf "$AT/ready.tar" -C "$AT/code"; fi
-tar --null -cf "$AT/files.tar" -T "$AT/files"
-tar -xf "$AT/files.tar" -C "$AT/code"
-rm "$AT/files.tar"
+if [ -n "$SAME" ]; then tar -xf - -C "$AT/code" < "$AT/ready.tar"; fi
+tar --null -cf - -T "$AT/files" > "$AT/files.tar"
+OUT_OF_TAR
+rm -f "$AT/files.tar" "$AT/links"
 # Tools look upwards for where a project begins, and which files git has. Without this they would find the project around the copy.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git init -q "$AT/code" && git -C "$AT/code" -c core.fsmonitor=false add -A; fi
 "##
@@ -236,7 +269,7 @@ priv fn is_free(port: u64) -> bool needs { std.sys.Net } {
 }
 /// Stops the app that is being checked and starts it again, with everything it saved, where it was.
 fn restart(root: str, layout: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Stopped, std.sys.IoError } {
-    let whole = std.sys.Fs.resolve(root)?
+    let whole = whole_path(root)?
     let at = "$whole/.given/checking"
     let r = Running { root: whole.clone(), code: if is_theirs(whole) { "$at/code" } else { "$whole/out" }, layout: layout.clone(), checking: true, at, vars: (std.sys.Fs.read_text("$at/vars") ?? "").split("\n"), ports: [] }
     r.halt()?
@@ -252,9 +285,11 @@ priv fn Running.launch(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.s
         if r.is_copy() && ran(shell(text(s, "ready"), r.code, .Some(r.vars.clone()), 20), "$log.ready")?.ok { fail Stopped { why: "Something answers already where the app would be, before I started it. If your app is running, stop it, and do this again, because otherwise I would try things on what you have in it.\nThis is how I looked: ${text(s, "ready")}" } }
         try { std.sys.Fs.remove(ended)? } catch { std.sys.IoError { .. } => {} }
         // The path in the last line is also what Given knows its own by, when it stops them.
-        let c = shell("( ${text(s, "run")}\n)\necho $$? > '$ended'", r.code, .Some(r.vars.clone()), 0)
-        let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true, detached: true })?
-        let pid = match std.sys.IoChild.detach(move child) { .Ok { value } => value, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child); 0u32 } }
+        let script = "( ${text(s, "run")}\n)\necho $$? > ${in_quotes(ended)}\n# ${r.at}"
+        let pid = if on_windows() { start_own(["stay-with", log.clone(), script.clone()], r.code, .Some(r.vars.clone()))? } else {
+            let child = std.sys.spawn_io(shell(script, r.code, .Some(r.vars.clone()), 0), std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true, detached: true })?
+            match std.sys.IoChild.detach(move child) { .Ok { value } => value, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child); 0u32 } }
+        }
         pids.push("$pid")
         std.sys.write_text("${r.at}/pids", std.text.join(pids, "\n"))?
         let left: u64 = 180
@@ -299,9 +334,9 @@ fn Running.logs(r: Running, most: u64) -> str needs { std.sys.Fs } { std.text.jo
 
 /// Has the tester try these checks. `nothing`: on an app that does nothing, where every one of them has to fail.
 /// Fails when it is the tester that doesn't work.
-fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
+fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
 /// `into`: the folder in .given for what comes out.
-fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { NoTester, std.sys.IoError } {
+fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } {
     let nothing = into == "nothing"
     let folder = "${r.root}/checks/tester"
     let mark = "${r.root}/.given/tester-set-up"
@@ -321,10 +356,10 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
     vars.push("GIVEN_CHECKS=$dir/checks.json")
     vars.push("GIVEN_RESULTS=$dir/results.json")
     if nothing { vars.push("GIVEN_NOTHING=1") } else {
-        std.sys.write_text("${r.at}/restart", "cd '${r.root}' && exec '${(std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim()}' restart\n")?
+        std.sys.write_text("${r.at}/restart", if on_windows() { ASK_RESTART.replace("@", in_quotes(r.at)) } else { "cd ${in_quotes(r.root)} && exec ${in_quotes((std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim())} restart\n" })?
         vars.push("GIVEN_RESTART=${r.at}/restart")
     }
-    let x = ran_talking(shell(text(t.v, "run"), folder, .Some(vars), r.at_most(1800 + 10 * checks.len())), "${r.at}/logs/tester")?
+    let x = r.ran_talking(shell(text(t.v, "run"), folder, .Some(vars), r.at_most(1800 + 10 * checks.len())), "${r.at}/logs/tester", on_windows() && !nothing)?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }
@@ -336,9 +371,21 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
 }
 @derive(Show)
 pub struct NoTester { why: str }
-
+const WINDOWS: str = r##"It is Windows, and the commands are still run with a sh, one that comes with other programs. What to know there:
+- Programs are those of Windows. They know paths such as C:/some/folder, which is also how the variables above have them, and nothing like /c/some/folder or /tmp.
+- Only sh can start a script by its first line. A person in another terminal and any other program can't. So a command that is a script is a .cmd file which finds its script next to itself, for example with %~dp0, and hands everything on with %*. Its place has the whole name, with .cmd. That is also how a program that isn't sh has to start such a file: often only through the shell of Windows.
+- There are no signals, no file permissions as elsewhere, no Unix sockets, and "a" and "A" are the same file name. A file that is open can't be removed.
+- Text in a terminal isn't always UTF-8 by itself, so a program sets that for what it writes.
+- What is ended there is ended at once, and can't tidy up first. So what an app saves is safe as soon as it has said so."##
 /// This computer, for whoever has to choose what to use on it: only what the spec asked about.
 fn this_computer(spec: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    if on_windows() {
+        let ask = "for p in ${std.text.join(texts(spec, "programs").filter { p => program_name(p) }, " ")}; do command -v \"$$p\" >/dev/null 2>&1 && echo \"+$$p\" || echo \"-$$p\"; done"
+        let log = "${slashes(std.sys.temp_dir())}/given-programs-${std.sys.Fs.temp_seed("given").0}"
+        let said = ran(shell(ask, "", .None, 60), log)?.said.split("\n").map { l => l.trim() }
+        for f in [log.clone(), "$log.err"] { std.sys.Fs.remove(f) ?? () }
+        return "It runs ${std.os.target()}.\n$WINDOWS\nThese commands are on it: ${std.text.join(said.filter { l => l.starts_with("+") }.map { l => cut(l, 1, l.len()) }, ", ")}\nThese are not: ${std.text.join(said.filter { l => l.starts_with("-") }.map { l => cut(l, 1, l.len()) }, ", ")}"
+    }
     let is_here: Vec<str> = []
     let isnt: Vec<str> = []
     for p in texts(spec, "programs") {

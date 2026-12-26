@@ -20,7 +20,7 @@ fn other_links_in(s: Source) -> Vec<str> {
         let said = cut(s.text, from, i)
         while said.ends_with(".") { said = cut(said, 0, said.len() - 1) }
         if !said.starts_with("./") && !said.starts_with("../") || said.ends_with(".given") { continue }
-        let p = std.path.normalize(std.path.join(folder(s.path), said))
+        let p = tidy(within(folder(s.path), said))
         if p != "." && !out.contains(p) { out.push(p) }
     }
     out
@@ -53,7 +53,7 @@ fn links_of(root: str, files: Vec<Source>) -> Links needs { std.sys.Env, std.sys
             // The code of an app that is there already gets to the AI in another way.
             else if theirs { continue }
             else { match may_read(root, x) {
-                .Yes { text, hidden } => { l.kind = "text"; l.text = text; length += l.text.len(); if !hidden.is_empty() { out.notes.push("$x has ${counted(hidden.len(), "line")} that ${if hidden.len() == 1 { "looks" } else { "look" }} like a secret. No AI gets to see ${if hidden.len() == 1 { "it" } else { "them" }}.") } }
+                .Yes { text, hidden } => { l.kind = "text"; l.text = text; l.mark = hash_of(std.text.from_utf8_lossy(bytes)); length += l.text.len(); if !hidden.is_empty() { out.notes.push("$x has ${counted(hidden.len(), "line")} that ${if hidden.len() == 1 { "looks" } else { "look" }} like a secret. No AI gets to see ${if hidden.len() == 1 { "it" } else { "them" }}.") } }
                 .No { why } => if why == SECRET { out.notes.push("$x looks like a secret, so no AI gets to see it."); continue }
             } }
             out.all.push(l)
@@ -71,7 +71,7 @@ fn shown_to_ai(all: Vec<Linked>) -> str {
     out
 }
 fn pictures_in(root: str, all: Vec<Linked>) -> Vec<Picture> needs { std.sys.Fs } fails { std.sys.IoError } {
-    let whole = std.sys.Fs.resolve(root)?
+    let whole = whole_path(root)?
     all.filter { l => l.kind == "picture" }.map { l => Picture { name: l.path.clone(), at: "$whole/${l.path}", mark: l.mark.clone() } }
 }
 /// The ones that this piece has to know, by what the spec says.

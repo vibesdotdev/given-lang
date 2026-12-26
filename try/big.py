@@ -12,7 +12,7 @@ def make(root, n):
     names = [(a, i) for a in range(areas) for i in range(10)][:n]
     def put(path, text):
         os.makedirs(os.path.dirname(os.path.join(root, path)) or root, exist_ok=True)
-        with open(os.path.join(root, path), "w") as f: f.write(text)
+        with open(os.path.join(root, path), "w", newline="\n") as f: f.write(text)
     put("main.given", "# Works\n\nA command `works`, for everything that is done in the workshop.\nEverything it says is plain text.\n\n" + "".join(f"- ./area-{a}/area.given\n" for a in range(areas)))
     for a in range(areas):
         put(f"area-{a}/area.given", f"# area {a}\n\nEverything about area {a} is here.\n\n" + "".join(f"- ./part/topic-{i}.given\n" for b, i in names if b == a))
@@ -107,7 +107,7 @@ run = json.load(open(os.environ["GIVEN_CHECKS"])); at = run["places"][0]["at"]
 def check(c):
     for s in c["steps"]:
         if os.environ.get("GIVEN_NOTHING"): got, ends = "yes " + c["id"], 0
-        else: r = subprocess.run([at] + s["run"], capture_output=True, text=True); got, ends = r.stdout.strip(), r.returncode
+        else: r = subprocess.run(["sh", at] + s["run"], capture_output=True, text=True); got, ends = r.stdout.strip(), r.returncode
         if got != s["prints"] or ends != s["ends"]: return {"id": c["id"], "ok": False, "step": s, "why": f"it said {got} and ended with {ends}"}
     return {"id": c["id"], "ok": True}
 json.dump({"results": list(ThreadPoolExecutor(6).map(check, run["checks"]))}, open(os.environ["GIVEN_RESULTS"], "w"))

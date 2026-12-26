@@ -4,7 +4,11 @@
 set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 big=$(cd "$(dirname "$0")" && pwd)/big.py
-at=$(mktemp -d); trap 'rm -rf "$at" 2>/dev/null || { sleep 2; rm -rf "$at"; }' EXIT; cd "$at"
+at="$(mktemp -d)/it's here"; mkdir "$at" # a folder can have any name
+case "$(uname)" in MINGW* | MSYS*) at=$(cygpath -m "$at"); big=$(cygpath -m "$big"); given=$(cygpath -m "$given"); export PYTHONUTF8=1 ;; esac
+# Windows takes no folder away while somebody is in it.
+tidied() { ended=$?; cd /; for i in 1 2 3 4 5 6; do rm -rf "$(dirname "$at")" 2>/dev/null && break; sleep 1; done; exit $ended; }
+trap tidied EXIT; cd "$at"
 export GIVEN_AI="python3 '$big'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings" BIG_MARKS="$at/marks"; mkdir marks
 unset GIVEN_PASS || true
 step() { echo "ok: $*"; }

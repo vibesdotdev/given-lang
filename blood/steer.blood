@@ -61,7 +61,7 @@ fn change_with(root: str, words: str, at: str, how: How, mut ai: Ai) -> bool nee
         shown(files, c.rewrites, c.new)
         if !how.yes && !ai.agreed("Is that what you mean?", "change")? { tell("Nothing was changed."); return false }
         rewritten(root, files, c.rewrites)?
-        for n in c.new { let to = std.path.join(root, n.path); std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, n.text)? }
+        for n in c.new { let to = "$root/${n.path}"; std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, n.text)? }
         return true
     }
     fail Stopped { why: "The AI didn't manage to change the files. Say it in other words, or change them yourself." }

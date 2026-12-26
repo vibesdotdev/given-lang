@@ -37,7 +37,7 @@ Answer with these files:
   "good_to_know": ["what a person has to know to use it on this computer for real, such as which file their own settings go in, with its full path; variables such as $GIVEN_DATA can be in it. Often nothing"],
   "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
 }
-then every file that belongs to no single piece, written out in full: package manifests, configuration, types and helpers that several pieces share, the schema of the database and what creates it, what starts the server and puts the endpoints together, the page that starts the front end with the styles for the whole app, .gitignore, and what the spec says is made for production. Not how it gets there: the commands that publish it are written later, by somebody else. Nobody else can write what no piece owns.
+then every file that belongs to no single piece, written out in full: package manifests, configuration, types and helpers that several pieces share, the schema of the database and what creates it, what starts the server and puts the endpoints together, the page that starts the front end with the styles for the whole app, .gitignore, a .gitattributes with "* text=auto eol=lf" because the project can be on several kinds of computers, and what the spec says is made for production. Not how it gets there: the commands that publish it are written later, by somebody else. Nobody else can write what no piece owns.
 === END
 
 How it will be run:
@@ -139,7 +139,7 @@ fn port_name(s: str) -> bool {
     for b in std.bytes.of_str(s) { if !((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_') { return false } }
     !s.is_empty()
 }
-fn safe_path(p: str) -> bool { !p.is_empty() && !p.starts_with("/") && !p.starts_with("..") && !p.contains("/../") && !p.contains("\\") && !p.starts_with(".given") && std.path.normalize(p) == p }
+fn safe_path(p: str) -> bool { !p.is_empty() && !p.starts_with("/") && !p.starts_with("..") && !p.contains("/../") && !p.contains("\\") && !(on_windows() && p.contains(":")) && !p.starts_with(".given") && tidy(p) == p }
 
 /// `there`: the only files it may name, when the code was there first and none is to be written.
 /// `was`: the layout that the answer changes, when it has only what is different. `code`: what whoever answers may ask to see.

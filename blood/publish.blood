@@ -211,7 +211,7 @@ priv fn kept_by(root: str, version: str) -> Option<str> needs { std.sys.Fs } {
 /// One time of publishing, or of going back.
 struct Publishing { root: str, at: str, v: std.json.Value, version: str = "", vars: Vec<str>, passes: Vec<str> }
 priv fn publishing(root: str, v: std.json.Value) -> Publishing needs { std.sys.Env, std.sys.Fs } fails { Stopped, std.sys.IoError } {
-    let whole = std.sys.Fs.resolve(root)?
+    let whole = whole_path(root)?
     let vars: Vec<str> = []
     for n in ORDINARY.split(" ") { if std.sys.Env.var(n) is .Some(x) { vars.push("$n=$x") } }
     // What the person lets every app see, such as where certificates are. It can be a secret too, so it is hidden like one.
@@ -258,7 +258,8 @@ priv fn Publishing.runs(p: Publishing, stage: str, c: Step) -> str needs { std.s
 }
 /// Runs a command to its end, and leaves alone what it started and what goes on by itself.
 priv fn heard(c: std.sys.Command, seconds: u64, number: str) -> Heard needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
-    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Capture, own_group: true, reset_sigpipe: true })?
+    // On Windows a group ends with this program, and what people notice has to go on to its end.
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Capture, own_group: !on_windows() || !number.is_empty(), reset_sigpipe: true })?
     if !number.is_empty() { try { std.sys.write_text(number, "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} } }
     let (out, err) = (std.bytes.Bytes.new(), std.bytes.Bytes.new())
     let since = std.sys.Clock.now()
@@ -428,7 +429,6 @@ priv fn only_a_person(q: str, how: How) -> bool needs { std.sys.Env, std.sys.Std
     agreed(q, "publish")?
 }
 
-const COPY_OUT: str = "tar --null -cf - -T ../.given/publishing/files | tar -xf - -C ../.given/publishing/code"
 /// Which files have one of these secrets in them.
 const LOOK_FOR: str = r##"printf '%s\n' "$GIVEN_LOOKS" | grep '.\{6,\}' > /dev/null || exit 0
 printf '%s\n' "$GIVEN_LOOKS" | grep '.\{6,\}' | grep -rlF -f - code made; [ $? -lt 2 ]"##
@@ -509,9 +509,12 @@ priv fn State.publish_once(mut s: State, mut p: Publishing, how: How, mut settle
     for k in kept { if number_of(k) > most { most = number_of(k) } }
     p.version = "${most + 1}-$mark"
     std.sys.Fs.write("${p.at}/files", std.bytes.of_str(std.text.join(g.paths, "\0")))?
-    let from = if is_theirs(s.root) { "tar --null -cf - -T .given/publishing/files | tar -xf - -C .given/publishing/code" } else { COPY_OUT.clone() }
-    let x = ran(shell(from, std.sys.Fs.resolve(code_in(s.root))?, .Some(p.vars.clone()), 600), "${p.at}/copies")?
-    for f in ["files", "copies", "copies.err"] { try { std.sys.Fs.remove("${p.at}/$f")? } catch { std.sys.IoError { .. } => {} } }
+    let from = "AT=${in_quotes(p.at)}
+set -e
+tar --null -cf - -T \"$$AT/files\" > \"$$AT/files.tar\"
+$OUT_OF_TAR"
+    let x = ran(shell(from, whole_path(code_in(s.root))?, .Some(p.vars.clone()), 600), "${p.at}/copies")?
+    for f in ["files", "files.tar", "links", "copies", "copies.err"] { try { std.sys.Fs.remove("${p.at}/$f")? } catch { std.sys.IoError { .. } => {} } }
     if !x.ok { fail Stopped { why: "I can't make a copy of the code to publish. This was said:\n${last(x.said, 1000)}" } }
 
     tell("Making version ${p.version}.")
