@@ -1,0 +1,9 @@
+# Blood Browser
+
+The pages are tried in Blood Browser, with Playwright. Nobody has to install a browser for that.
+- Blood Browser is the npm package @context-dot-dev/blood-browser, and Playwright is the npm package playwright-core. Both are only for trying the app, and never part of it.
+- `blood-browser serve --cdp --port PORT --allow-private-networks` starts it, on a free port. Playwright then uses it with `chromium.connectOverCDP`.
+- It is started once for all checks, and stopped when they are done, also when one of them fails. Each check has a browser context of its own.
+
+It has no version for Windows and for a Mac with an Intel processor. There, and only there, the same checks run in the Chromium that Playwright installs.
+It plays no sound and no film. When the app has those, what they do is tried in Chromium.

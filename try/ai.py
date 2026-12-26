@@ -43,7 +43,7 @@ if "Turn these files into one spec" in asked:
     said = lambda what: [f"{p}:{n}" for p, _ in FILES if p for n, l in lines(p) if what in l]
     first = "\"dropped\"" in asked  # asked again after leaving a line out
     pieces = [{"id": "main", "linked": LINKED, "kind": "command", "does": "links", "uses": ["hello"], "has_to": [{"says": "greets", "from": used["main.given"] if "Nothing comes from" in asked else used["main.given"][:-1]}], "outside": "hello NAME"},
-              {"id": "hello", "kind": "command", "does": "greets", "uses": [], "has_to": [{"says": "says Hello, NAME" + (" shouting" if loud else "") + (" and waves" if "It waves" in asked else ""), "from": used["hello.given"]}], "outside": "hello NAME prints Hello, NAME."}]
+              {"id": "hello", "kind": "command", "does": "greets", "uses": [], "has_to": [{"says": "says Hello, NAME" + (" shouting" if loud else "") + (" and waves" if "It waves" in asked else "") + (", and has one seat" if "only one seat" in asked else ""), "from": used["hello.given"]}], "outside": "hello NAME prints Hello, NAME."}]
     out({"app": "Hello", "pieces": pieces, "remembers": [{"thing": "greeted", "has": [], "from": [f]} for f in said("It remembers")], "always": [], "runs": {"development": [], "production": [{"says": l, "from": [f"{p}:{n}"]} for p, _ in FILES if p for n, l in lines(p) if l.startswith("It goes to ")], "checking": [], "code": ([{"says": "It greets with printf.", "uses": True, "from": ["main.given:1"]}, {"says": "It is made with sh.", "uses": True, "from": ["main.given:1"]}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
 if "You write the commands that publish it" in asked:
     note("publish again" if "went wrong" in asked else "publish")
@@ -97,6 +97,10 @@ for c in run["checks"]:
     if c.get("look"): r["shot"] = "shot 1.txt"; open(os.path.join(os.path.dirname(os.environ["GIVEN_RESULTS"]), r["shot"]), "w").write("Hello!" if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") < 2 else "full")
     for s in c["steps"]:
         got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run((["sh"] if os.name == "nt" else []) + [at] + s["run"], capture_output=True, text=True).stdout.strip()
+        if s.get("sits") and not os.environ.get("GIVEN_NOTHING"):
+            seat = os.environ["GIVEN_DATA"] + "/seat"
+            if os.path.exists(seat): r = {"id": c["id"], "ok": False, "step": s, "why": "the only seat is taken"}; break
+            open(seat, "w").close()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
     shaky = os.environ.get("TRY_SHAKY")
     if shaky and not os.path.exists(shaky): open(shaky, "w"); r = {"id": c["id"], "ok": False, "why": "only this once"}
@@ -118,7 +122,9 @@ if "Write the checks for the piece" in asked:
     note("checks " + piece)
     if piece != "hello": out({"checks": [], "cannot": []})
     say = "HELLO, ANA" if loud else "Hello, Ana"
-    out({"checks": [{"id": "greets", "says": "Ana is greeted.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"], "prints": say}]}, {"id": "cant-fail", "says": "It runs.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "looks": [] if "These checks are there already" in asked else [{"id": "friendly", "says": "is it friendly", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "cannot": [{"says": "that it is quick", "from": ["hello.given:3"]}]})
+    # Each of them takes the only seat there is, so both are right only when each has the app for itself.
+    seats = [{"id": n, "says": f"{n} sits down.", "new": True, "from": ["hello.given:3"], "steps": [{"run": ["Ana"], "sits": True, "prints": say}]} for n in ("first", "second")] if "one seat" in asked else []
+    out({"checks": seats + [{"id": "greets", "says": "Ana is greeted.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"], "prints": say}]}, {"id": "cant-fail", "says": "It runs.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "looks": [] if "These checks are there already" in asked else [{"id": "friendly", "says": "is it friendly", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "cannot": [{"says": "that it is quick", "from": ["hello.given:3"]}]})
 say = 'printf "Hello, %s\\n" "$1"' + (' | tr a-z A-Z' if loud else '')
 if "The app was built and tried" in asked:
     note("fix")

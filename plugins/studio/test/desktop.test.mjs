@@ -8,7 +8,7 @@ import http from 'node:http'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { folder, here, playwright, studio } from './help.mjs'
+import { folder, here, openBrowser, studio } from './help.mjs'
 
 const from = process.env.VESSEL_PACKAGES
 const until = async (is, what) => { for (let i = 0; i < 100; i++) { try { const x = is(); if (x) return x } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 100)) } assert.fail(what) }
@@ -89,7 +89,7 @@ test('the plugin as it is packed, in a page like that of the desktop', async (t)
       .end('<!doctype html><style>body{margin:0}#window{height:100vh}</style><body><div id="window"></div><script type="module" src="/found.js"></script>')
   }).listen(0, '127.0.0.1')
   await new Promise((r) => desktop.on('listening', r))
-  const browser = await playwright().chromium.launch()
+  const browser = await openBrowser()
   t.after(async () => { await browser.close(); desktop.close(); desktop.closeAllConnections() })
   const context = await browser.newContext({ viewport: { width: 1240, height: 800 }, deviceScaleFactor: 2 })
   const page = await context.newPage()

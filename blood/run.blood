@@ -334,7 +334,27 @@ fn Running.logs(r: Running, most: u64) -> str needs { std.sys.Fs } { std.text.jo
 
 /// Has the tester try these checks. `nothing`: on an app that does nothing, where every one of them has to fail.
 /// Fails when it is the tester that doesn't work.
-fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
+fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } { if nothing { r.try_checks(t, checks, "nothing")? } else { r.try_all(t, checks, "tried")? } }
+/// First what can share one app, at the same time. Then what needs one that nobody has used, each on an app of its own.
+fn Running.try_all(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } {
+    let alone = checks.filter { c => needs_new(c) }
+    if alone.is_empty() { return r.try_checks(t, checks, into)? }
+    let others = checks.filter { c => !needs_new(c) }
+    let all: Vec<str> = []
+    if others.is_empty() { try { std.sys.Fs.remove_tree("${r.root}/.given/$into")? } catch { std.sys.IoError { .. } => {} } }
+    else { for x in list(r.try_checks(t, others, into)?, "results") { all.push(encoded(x)) } }
+    for i in 0..alone.len() {
+        let own = r.clone()
+        let bad = try { own.start()? } catch { Stopped { why } => why, e => { fail e } }
+        if !bad.is_empty() { all.push("{\"id\":${quoted(text(alone[i], "id"))},\"ok\":false,\"why\":${quoted("The app didn't start again with nothing saved. $bad")}}"); continue }
+        for x in list(own.try_checks(t, [alone[i].clone()], "$into/new-${i + 1}")?, "results") {
+            all.push(encoded(if text(x, "shot").is_empty() { x.clone() } else { with(x, "shot", quoted("new-${i + 1}/${text(x, "shot")}")) }))
+        }
+    }
+    json_in("{\"results\":[${std.text.join(all, ",")}]}") ?? .Null
+}
+/// Whether this check is only right on an app that nobody has used yet.
+fn needs_new(c: std.json.Value) -> bool { text(c, "new") == "true" }
 /// `into`: the folder in .given for what comes out.
 fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } {
     let nothing = into == "nothing"

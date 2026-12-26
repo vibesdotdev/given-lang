@@ -61,12 +61,14 @@ const PART_HOW: str = r##"You write one file of a tester: a small program that t
 
 const CHECK_HOW: str = r##"Answer with JSON:
 {
-  "checks": [{ "id": "short-name-with-dashes", "says": "what this shows, as one plain sentence", "from": ["path.given:line"], "steps": [ … ] }],
+  "checks": [{ "id": "short-name-with-dashes", "says": "what this shows, as one plain sentence", "from": ["path.given:line"], "new": true or left out, see below, "steps": [ … ] }],
   "cannot": [{ "says": "what can't be seen from outside, in plain words", "from": ["path.given:line"] }],
-  "looks": [{ "id": "short-name-with-dashes", "says": "what a person should look at in this picture", "from": ["path.given:line"], "steps": [ … ] }]
+  "looks": [{ "id": "short-name-with-dashes", "says": "what a person should look at in this picture", "from": ["path.given:line"], "new": true or left out, "steps": [ … ] }]
 }
 
 A check runs by itself, at the same time as others, on one app that others use too. So it makes everything it needs: its own people and things. "{n}" is a different short word in every check, so "ana-{n}" is nobody else. In one check it is always the same word.
+
+Some things can't be made by each check for itself: there are only four seats and nobody can give one back, only the first who signs up decides something, or the page looks different when there is nothing yet. A check that is only right when nobody has used the app before, or that uses up what others need, has "new": true. It then gets an app of its own, started for it with nothing saved. When every check would need that, every check has it. It takes longer, so a check that can be right among others doesn't have it.
 
 The steps are described further down. There are no others.
 
@@ -266,16 +268,17 @@ fn checks_in(id: str, answer: str, old: Vec<std.json.Value>, mut cannot: Vec<std
         if list(c, "steps").is_empty() { continue }
         let name = whole_id(id, text(c, "id"))
         let steps = std.text.join(list(c, "steps").map { s => encoded(s) }, ",")
-        let new = json_in("{\"id\":${quoted(name)},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"steps\":[$steps]}") ?? continue
+        let new = json_in("{\"id\":${quoted(name)},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))}${kept_new(c)},\"steps\":[$steps]}") ?? continue
         if (out.any { o => text(o, "id") == name }) { out = out.map { o => if text(o, "id") == name { new.clone() } else { o.clone() } } } else { out.push(new) }
     }
     for c in list(v, "cannot") { cannot.push(json_in("{\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))}}") ?? continue) }
     // Whatever leads to a picture stays in the same way.
     let new = list(v, "looks").map { c => whole_id(id, text(c, "id")) }
     cannot.retain { c => !(is_look(c) && (gone.contains(text(c, "id")) || new.contains(text(c, "id")))) }
-    for c in list(v, "looks") { if !list(c, "steps").is_empty() { cannot.push(json_in("{\"id\":${quoted(whole_id(id, text(c, "id")))},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"look\":true,\"steps\":[${std.text.join(list(c, "steps").map { s => encoded(s) }, ",")}]}") ?? continue) } }
+    for c in list(v, "looks") { if !list(c, "steps").is_empty() { cannot.push(json_in("{\"id\":${quoted(whole_id(id, text(c, "id")))},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"look\":true${kept_new(c)},\"steps\":[${std.text.join(list(c, "steps").map { s => encoded(s) }, ",")}]}") ?? continue) } }
     .Some(out)
 }
+fn kept_new(c: std.json.Value) -> str { if needs_new(c) { ",\"new\":true" } else { "" } }
 /// What leads to a picture for a person. It is kept with what can't be checked.
 fn is_look(c: std.json.Value) -> bool { text(c, "look") == "true" }
 fn with_id(c: std.json.Value, id: str) -> std.json.Value {

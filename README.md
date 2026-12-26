@@ -134,7 +134,7 @@ A theme, a framework set up well, or signing in can come from somebody else:
 given add https://github.com/vibesdotdev/given-lang//plugins/sign-in
 ```
 
-There are two of ours: `sign-in` for signing up, in and out, and `calm`, a quiet look in light and dark. It asks what it has to know, and your answers become sentences in your `main.given`. The rest is copied into `plugins/`. What you write yourself counts more than what it says. To get the newest version, add it again: you see what would change first. [How to make one](SPEC.md#7-what-a-plugin-is).
+There are three of ours: `sign-in` for signing up, in and out, `calm`, a quiet look in light and dark, and `blood-browser`, for trying pages in [Blood Browser](https://github.com/context-dot-dev/blood-browser), a small browser that starts at once. It asks what it has to know, and your answers become sentences in your `main.given`. The rest is copied into `plugins/`. What you write yourself counts more than what it says. To get the newest version, add it again: you see what would change first. [How to make one](SPEC.md#7-what-a-plugin-is).
 
 ## You choose everything else
 
@@ -143,7 +143,7 @@ Given doesn't come with a language, a framework, a database or a test tool, and 
 ```
 The server is written in TypeScript and runs on Bun.
 In development, Postgres runs in a Docker container, made from the image postgres:17.
-The pages are tried in a real browser, with Playwright.
+The pages are tried in Blood Browser, with Playwright.
 The code passes `tsc --noEmit` with "strict" on.
 ```
 

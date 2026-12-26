@@ -371,6 +371,12 @@ printf '\211PNG\r' > logo.png; printf "[ai.agent]\nacp = 'python3 \"%s\"'\n[role
 step "an agent gets pictures over ACP"
 rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; export GIVEN_AI="python3 '$ai'"
 
+# Four seats at a table, or the first who signs up: what runs out is taken by the first check that needs it.
+cp hello.given hello.was; again; echo 'There is only one seat.' >> hello.given
+run 0 build --yes; said "Done. The app does what all 4 checks say."; run 0 check --yes; said "what all 4 checks say"
+mv hello.was hello.given; again
+step "a check that needs an app nobody has used gets one"
+
 # What the files name is really used, and what only a person can judge can be seen.
 cp main.given main.was; again; echo 'It greets with printf.' >> main.given
 run 0 build --yes; said ".given/looks/hello-friendly.txt  is it friendly"; [ "$(cat .given/looks/hello-friendly.txt)" = "Hello!" ] || no "there is no picture"
