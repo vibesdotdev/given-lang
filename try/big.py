@@ -3,7 +3,9 @@
   try/big.py make FOLDER 100     writes the Given files of it
   try/big.py                     reads a question and writes the answer
 It only knows what the question says, and gives up when that is too much, too little, or when its answer would be too long, as an AI does."""
-import json, os, re, sys, time
+import json, os, posixpath, re, sys, time
+if os.name == "nt":
+    for f in (sys.stdin, sys.stdout): f.reconfigure(encoding="utf-8")
 
 MOST_READ, MOST_WRITTEN = int(os.environ.get("BIG_READS", 400_000)), int(os.environ.get("BIG_WRITES", 120_000))
 
@@ -24,8 +26,14 @@ if sys.argv[1:2] == ["make"]: make(sys.argv[2], int(sys.argv[3])); sys.exit()
 asked = sys.stdin.read()
 kind = "?"
 def note(what, wrote):
-    if os.environ.get("TRY_LOG"):
-        with open(os.environ["TRY_LOG"], "a") as f: f.write(f"{what}\t{len(asked)}\t{wrote}\n")
+    log = os.environ.get("TRY_LOG")
+    if not log: return
+    # Two that write at the same moment lose a line on Windows.
+    while os.name == "nt":
+        try: os.close(os.open(log + ".busy", os.O_CREAT | os.O_EXCL)); break
+        except OSError: time.sleep(0.01)
+    with open(log, "a", newline="\n") as f: f.write(f"{what}\t{len(asked)}\t{wrote}\n")
+    if os.name == "nt": os.remove(log + ".busy")
 def out(what, v):
     s = v if isinstance(v, str) else json.dumps(v)
     note(what, len(s))
@@ -46,7 +54,7 @@ def json_after(head):
     return json.JSONDecoder().raw_decode(asked, asked.index("{", at))[0] if at >= 0 else {}
 FILES = {p: [(int(l.split(": ", 1)[0]), l.split(": ", 1)[1]) for l in t.splitlines() if ": " in l and l.split(": ", 1)[1].strip()] for p, t in reversed(re.findall(r"^FILE (\S+)\n((?:\d+: .*\n?)+)", asked, re.M))}
 def links(path):
-    return [os.path.normpath(os.path.join(os.path.dirname(path), x))[:-6] for _, l in FILES[path] for x in re.findall(r"\.\.?/[\w/.-]*\.given", l) if "/plugins/" not in x]
+    return [posixpath.normpath(posixpath.join(posixpath.dirname(path), x))[:-6] for _, l in FILES[path] for x in re.findall(r"\.\.?/[\w/.-]*\.given", l) if "/plugins/" not in x]
 def frame(path):
     return {"id": path[:-6], "kind": "command" if "/part/" in path else "group" if "/" in path else "app", "does": FILES[path][0][1].lstrip("# "), "made_with": "sh", "uses": links(path)}
 def rest(path):
@@ -85,7 +93,7 @@ def words(id):
     """What it prints before the name, how it asks for one and refuses one, and what it prints before all that, from what the question says."""
     p = whole.get(id) or sys.exit(f"The question doesn't say what {id} has to do")
     said = " ".join(h["says"] for h in p["has_to"])
-    return re.search(r'NAME` prints "(.*?): NAME"', said)[1], re.search(r'Without a name it prints "(.*?)"', said)[1], re.search(r'refused with "(.*?)"', said)[1], next((os.path.normpath(os.path.join(os.path.dirname(id), re.search(r"what (\S+)\.given", h["says"])[1])) for h in p["has_to"] if h["says"].startswith("Before that")), None)
+    return re.search(r'NAME` prints "(.*?): NAME"', said)[1], re.search(r'Without a name it prints "(.*?)"', said)[1], re.search(r'refused with "(.*?)"', said)[1], next((posixpath.normpath(posixpath.join(posixpath.dirname(id), re.search(r"what (\S+)\.given", h["says"])[1])) for h in p["has_to"] if h["says"].startswith("Before that")), None)
 def code(id, right=True):
     say, who, long, before = words(id)
     if before and "outside" not in known.get(before, {}): out("asks for more", {"need": [before]})
@@ -118,7 +126,7 @@ if "Write the checks for the piece" in asked:
     def prints(id, name):
         if id not in whole and "outside" not in known.get(id, {}): out("asks for more", {"need": [id]})
         text = known[id]["outside"]; say = re.search(r'NAME` prints "(.*?): NAME"', text)[1]; b = re.search(r"Before that it prints what (\S+)\.given", text)
-        return (prints(os.path.normpath(os.path.join(os.path.dirname(id), b[1])), name) + "\n" if b else "") + f"{say}: {name}"
+        return (prints(posixpath.normpath(posixpath.join(posixpath.dirname(id), b[1])), name) + "\n" if b else "") + f"{say}: {name}"
     area, _, topic = id.split("/")
     _, who, long, _ = words(id); src = f"{id}.given"
     old = " as before" if once("BIG_OLD", id) else ""

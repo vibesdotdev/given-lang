@@ -64,8 +64,9 @@ again
 step "checks that are wrong for one reason are put right together, also when only one of them is named"
 
 # Two people. Each has a copy, changes something, builds, and then git puts it together.
-g() { git -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1; }
-g init .; g add -A; g commit -m one
+# Git for Windows gives files the line ends of Windows, so that has to be fine as well. What sh runs needs its own.
+g() { git -c core.autocrlf=true -c core.safecrlf=false -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1; }
+g init .; printf "*.sh text eol=lf\nworks text eol=lf\n" > .gitattributes; g add -A; g commit -m one
 two() { g checkout -q main; g branch -D ana || true; g branch -D ben || true; g checkout -b ana; ana; run 0 build --yes; g add -A; g commit -m ana; g checkout main; g checkout -b ben; ben; run 0 build --yes; g add -A; g commit -m ben; }
 clean() { if grep -rlE '^(<<<<<<<|>>>>>>>)' given.spec.json out checks .given --include='*' --exclude-dir=answers --exclude-dir=kept --exclude-dir=tried --exclude-dir=nothing --exclude-dir=checking; then no "there are marks of git left"; fi; g add -A; g commit -m both || true; run 0 build --yes; [ -z "$(asked)" ] || no "it asked again: $(asked)"; }
 git branch | grep -q main || no "there is no main"
@@ -106,7 +107,7 @@ clean; step "code by hand is never written over, also when git couldn't put it t
 
 # The same for a small one, whose spec is made whole, and then it grows.
 mkdir "$at/small"; cd "$at/small"; python3 "$big" make . 5; run 0 build --yes; [ "$(grep -c '^spec' "$TRY_LOG")" -eq 1 ] || no "a small app is made in parts: $(asked)"
-g init .; g add -A; g commit -m one
+g init .; printf "*.sh text eol=lf\nworks text eol=lf\n" > .gitattributes; g add -A; g commit -m one
 ana() { put 's/"area 0 topic 1: /"ana: /' area-0/part/topic-1.given; }
 ben() { put 's/"Too long"/"Far too long"/' area-0/part/topic-1.given; }
 two; if g merge ana -m both; then no "git should not have managed this"; fi
