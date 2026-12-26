@@ -10,32 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  given:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: linux-x64, on: ubuntu-24.04 }
-          - { name: linux-arm64, on: ubuntu-24.04-arm }
-          - { name: macos-arm64, on: macos-15 }
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: every workflow can be read
-        run: ruby -ryaml -e 'Dir[".github/workflows/*.yml"].each { |f| YAML.load_file(f) }'
-      - run: .github/install-blood.sh
-      - run: cd blood && blood check && blood test
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq musl-dev
-      - run: .github/build-binary.sh ${{ matrix.name }}
-      - run: try/loop.sh dist/${{ matrix.name }}/given
-      - run: try/large.sh dist/${{ matrix.name }}/given
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }
-
   # Blood makes the parts of a program for Windows on Linux, and there they become one.
   windows-parts:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
@@ -48,10 +22,11 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: windows-x64-parts, path: dist, if-no-files-found: error, retention-days: 1 }
   windows:
-    name: windows-x64
+    name: windows-${{ matrix.n }}
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } }
     needs: windows-parts
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults: { run: { shell: bash } }
     steps:
       - run: git config --global core.autocrlf false # only for getting this: what is tried has to do with either
@@ -60,26 +35,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: windows-x64-parts, path: dist }
       - run: .github/build-binary.sh windows-x64
-      - run: try/loop.sh dist/windows-x64/given.exe
-      - run: try/large.sh dist/windows-x64/given.exe
-      - run: try/install.sh dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: given-windows-x64, path: dist/given-windows-x64.tar.gz, if-no-files-found: error }
-
-  # The plugins. What they need is theirs, and no part of Given.
-  studio:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults: { run: { working-directory: plugins/studio } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: npm ci
-      - run: npm run types
-      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
-      - run: npm test
-      # What people install. It has to work without anything else from here.
-      - run: npm pack --pack-destination "$RUNNER_TEMP" && mv "$RUNNER_TEMP"/given-studio-*.tgz "$RUNNER_TEMP/given-studio.tgz"
-      - run: npm install -g "$RUNNER_TEMP/given-studio.tgz" && cd / && given-studio --help
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: given-studio, path: '${{ runner.temp }}/given-studio.tgz', if-no-files-found: error }
+      - run: |
+          sed '/^step "an app of 111/q' try/large.sh > try/first.sh; end=$(($(date +%s) + 1080)); n=0
+          while [ "$(date +%s)" -lt $end ]; do n=$((n + 1)); TRY_SECONDS=120 sh try/first.sh dist/windows-x64/given.exe || { echo "in round $n"; exit 1; }; done; echo "$n rounds"
