@@ -1,0 +1,13 @@
+# Plants
+
+A web page for the plants in our office, so that they get water and nobody waters one twice.
+It is written in JavaScript for Node, with nothing else to install.
+It is tried in a real browser, with Playwright.
+
+- Everybody sees the same plants, each with its name, where it stands, and who watered it last, like "Ana, today" or "never".
+- Whoever comes writes their name at the top once. The page remembers it when it is opened again.
+- A plant has a button "Water". After that it says who did it. Without a name, it says "Who are you?" instead, and nothing changes.
+- Underneath, a new plant can be written down with its name and its place. Two plants can't have the same name: then it says "There is a Fern already."
+- What was written down is still there after a restart.
+
+It looks calm and green, with much room, and works on a telephone.

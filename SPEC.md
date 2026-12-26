@@ -16,7 +16,7 @@ So in Given itself:
 
 - No language, framework, database, container, browser, test tool, AI or service is needed, preferred, or known by name. Nothing is "the default".
 - Given never writes application code, and never does something with an app that would need to know what it is made of. It starts, tries and stops an app only with commands that came from one of the three.
-- The only program that Given starts by itself is the shell of the computer.
+- The only programs that Given starts by itself are the shell of the computer, and itself.
 - When one tool seems to be needed for everybody, that is a sign that a contract is missing: a few plain words on what goes in and what comes out, so that anything can do it. Given has the contract, and the tool stays outside.
 
 Before anything is added, the first question is which of the three it is. If it is none of them, it has to be about reading Given, the spec, asking an AI, comparing, or showing something to you. Otherwise it doesn't belong here. `blood test` holds the code to this.
@@ -124,6 +124,15 @@ This is the same for a website, a server, a package, a program or a game. A plac
 **On a build server**, `given publish --yes` needs no AI as long as the commands are there and still fit. `--yes` is a yes to the commands, and to going back when the new version doesn't answer. It is no yes to replacing what your copy doesn't know, or to other things being kept than before: for those somebody has to publish once without it.
 
 What was checked is the code as it runs on your computer. Of what runs at the other place, Given only knows that it answers, and with which version.
+
+### On Windows
+
+Given is a program of Windows itself there, and does the same as elsewhere. What is different:
+
+- The commands of an app are run with `sh` there too, so that one project works for people on different computers. Windows brings none, so Given takes the one it finds in the PATH, or in a folder `bin` next to one that is there: Git for Windows has it. Without one, Given says so and starts nothing.
+- Whoever lays out a project is told what a command has to do to work there, such as a `.cmd` file next to a script.
+- Windows can't end a group of programs by its number. So each command that stays running has a second Given that stays with it, and when that one ends, Windows ends everything it started. Another one waits for a `given build` that is interrupted, and ends the app that was being checked.
+- A line end of Windows in a file is no change to it.
 
 ## 6. You steer
 

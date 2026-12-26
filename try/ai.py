@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Stands in for an AI, so that all of Given can be tried in seconds and for nothing: it reads a question and writes the answer
 that somebody would give who builds a command that greets. It makes the mistakes that Given has to deal with."""
-import json, os, re, sys
+import json, os, re, shlex, sys, time
+if os.name == "nt":
+    for f in (sys.stdin, sys.stdout): f.reconfigure(encoding="utf-8")
 
 asked = sys.stdin.read()
 log = os.environ.get("TRY_LOG")
 def note(what):
     if log:
-        with open(log, "a") as f: f.write(what + "\n")
+        # Two that write at the same moment lose a line on Windows.
+        while os.name == "nt":
+            try: os.close(os.open(log + ".busy", os.O_CREAT | os.O_EXCL)); break
+            except OSError: time.sleep(0.01)
+        with open(log, "a", newline="\n") as f: f.write(what + "\n")
+        if os.name == "nt": os.remove(log + ".busy")
 LINKED = re.findall(r"^LINKED ([^\n,]+)", asked, re.M)
 seen = [os.path.basename(a) for a in sys.argv[1:] if not a.startswith("-")]
 if LINKED: note(f"linked {','.join(sorted(LINKED))}" + (f" looking at {','.join(seen)}" if seen else " blind" if "You can't see these pictures" in asked else ""))
@@ -41,18 +48,18 @@ if "Turn these files into one spec" in asked:
 if "You write the commands that publish it" in asked:
     note("publish again" if "went wrong" in asked else "publish")
     if "geheim" in asked or "TRY_KEY" in os.environ: sys.exit("I was shown a secret")
-    where = re.search(r'It goes to ([^\s"]+)\."', asked)
+    where = re.search(r'It goes to ([^"\n]+)\."', asked)
     if not where: out({"ask": ["Where should it run?"]})
     if "/refuses" in asked and "from \"switch\", went wrong" in asked: out({"ask": ["Take away what is in the way there."]})
     # A folder that stands in for a server. Files in it make it do what servers do: be slow, refuse, or go on with the old one.
-    at = f"P='{where[1]}'; "
+    at = f"P={shlex.quote(where[1])}; "
     send = "no-such-command" if "careless-place" in where[1] and "from \"send\", went wrong" not in asked else "true"
     plan = {"to": "the place", "sees": [{"name": "TRY_KEY", "for": "to get in"}, {"name": "TRY_NOT_THERE", "for": "nothing much", "optional": True}],
         "make": [{"run": "chmod +x hello && cp hello say.sh \"$GIVEN_MADE\" && echo \"$GIVEN_VERSION\" > \"$GIVEN_MADE/version\"", "sees": []}] + ([{"run": "echo \"key=$TRY_KEY\" > \"$GIVEN_MADE/leaks\"", "sees": ["TRY_KEY"]}] if "leaking-place" in where[1] else []),
         "send": [{"run": send, "sees": []}, {"run": at + "head -c 300000 /dev/zero | tr '\\0' x >&2; printf '%s' \"in with $TRY_KEY \"; printf 'me:%s' \"$TRY_KEY\" | base64; if [ -e \"$P/slow\" ]; then sleep 60; fi; rm -rf \"$P/all/$GIVEN_VERSION\"; mkdir -p \"$P/all\" && cp -R \"$GIVEN_MADE\" \"$P/all/$GIVEN_VERSION\"; if [ -e \"$P/meanwhile\" ]; then cat \"$P/meanwhile\" > \"$P/now/version\"; fi", "sees": ["TRY_KEY"]}],
-        "switch": [{"run": at + "[ ! -e \"$P/refuses\" ] || { echo no; exit 1; }; [ ! -e \"$P/breaks\" ] || rm \"$P/all/$GIVEN_VERSION/hello\"; [ -e \"$P/stays\" ] || { rm -f \"$P/now\"; ln -s \"all/$GIVEN_VERSION\" \"$P/now\"; }; nohup sleep 3 &", "sees": []}],
+        "switch": [{"run": at + "[ ! -e \"$P/refuses\" ] || { echo no; exit 1; }; [ ! -e \"$P/breaks\" ] || rm \"$P/all/$GIVEN_VERSION/hello\"; [ -e \"$P/stays\" ] || { rm -rf \"$P/now\"; ln -s \"all/$GIVEN_VERSION\" \"$P/now\"; }; nohup sleep 3 &", "sees": []}],
         "answers": {"run": at + "[ -z \"$(ls)\" ] || { echo not empty >&2; exit 1; }; : > left; [ -d \"$P\" ] || exit 1; [ -e \"$P/now\" ] || { echo none; exit; }; echo Welcome; \"$P/now/hello\" Ana && cat \"$P/now/version\"", "sees": []}, "within": 2,
-        "kept": {"run": at + "ls \"$P/all\" 2>/dev/null || true", "sees": []}, "back": [{"run": "echo here > left", "sees": []}, {"run": at + ("no-such-command; exit 1; " if "no-way-back" in where[1] and "from \"back\", went wrong" not in asked else "") + "[ -e left ] && rm -f \"$P/now\"; ln -s \"all/$GIVEN_VERSION\" \"$P/now\"", "sees": []}], "no_back": "", "first": [], "chosen": ["it stays in a folder"]}
+        "kept": {"run": at + "ls \"$P/all\" 2>/dev/null || true", "sees": []}, "back": [{"run": "echo here > left", "sees": []}, {"run": at + ("no-such-command; exit 1; " if "no-way-back" in where[1] and "from \"back\", went wrong" not in asked else "") + "[ -e left ] && rm -rf \"$P/now\"; ln -s \"all/$GIVEN_VERSION\" \"$P/now\"", "sees": []}], "no_back": "", "first": [], "chosen": ["it stays in a folder"]}
     if "can't have the new version in it" not in asked and "older versions were published" not in asked: plan["answers"]["run"] = "echo $GIVEN_VERSION"
     out(plan)
 if "Below is a part of an app" in asked:
@@ -66,7 +73,7 @@ if "Write the Given files for it" in asked:
 if "You lay out the project" in asked and "This app is there already" in asked and "The app was built and tried" not in asked:
     note("layout")
     own = "say.sh" if "nowhere.sh isn't in the project" in asked else "nowhere.sh"
-    out('=== FILE plan.json\n' + json.dumps({"setup": ["echo made > made"], "rests_on": [], "ports": [], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server 27114 --bind 127.0.0.1", "ready": "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 27114))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -f made ] && { [ ! -d ../../../.git ] || git ls-files --error-unmatch hello >/dev/null && [ \"$(git rev-parse --show-toplevel)\" = \"$(pwd -P)\" ]; } && [ -z \"$(tail -c1 say.sh)\" ]", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": own, "has": "says it"}]}]}) + "\n=== END")
+    out('=== FILE plan.json\n' + json.dumps({"setup": ["echo made > made"], "rests_on": [], "ports": [], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server 27114 --bind 127.0.0.1", "ready": "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 27114))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -f made ] && { [ ! -d ../../../.git ] || git ls-files --error-unmatch hello >/dev/null && [ -z \"$(git rev-parse --show-prefix)\" ]; } && [ -z \"$(tail -c1 say.sh)\" ]", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": own, "has": "says it"}]}]}) + "\n=== END")
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
     copies = [{"from": l, "to": l} for l in dict.fromkeys(LINKED) if l.endswith(".png")]
@@ -89,7 +96,7 @@ for c in run["checks"]:
     r = {"id": c["id"], "ok": True}
     if c.get("look"): r["shot"] = "shot 1.txt"; open(os.path.join(os.path.dirname(os.environ["GIVEN_RESULTS"]), r["shot"]), "w").write("Hello!" if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") < 2 else "full")
     for s in c["steps"]:
-        got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run([at] + s["run"], capture_output=True, text=True).stdout.strip()
+        got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run((["sh"] if os.name == "nt" else []) + [at] + s["run"], capture_output=True, text=True).stdout.strip()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
     shaky = os.environ.get("TRY_SHAKY")
     if shaky and not os.path.exists(shaky): open(shaky, "w"); r = {"id": c["id"], "ok": False, "why": "only this once"}

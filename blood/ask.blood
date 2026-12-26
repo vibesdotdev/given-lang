@@ -13,7 +13,7 @@ pub struct Picture { name: str, at: str, mark: str }
 /// `began`: when, moved on by the time in which the person was asked something. `spent`: money, where an AI says so, and `silent` are
 /// the ones that don't. `answering`: how much of the time went to answers. `longest`: the most seconds that an answer took, and `longest_to` what it was about.
 struct Ai { root: str, minute: u64 = 60, asked: u64 = 0, kept: u64 = 0, s: Settings, began: i64 = 0, spent: Vec<(str, u64)> = [], silent: Vec<str> = [], longest: u64 = 0, longest_to: str = "", guess: Option<Guess> = .None, answering: i64 = 0, hides: Vec<str> = [] }
-fn ai_file() -> str needs { std.sys.Env } { "${std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/.config"}/given/ai" }
+fn ai_file() -> str needs { std.sys.Env } { "${slashes(std.sys.Env.var("XDG_CONFIG_HOME") ?? "${home()}/.config")}/given/ai" }
 /// GIVEN_AI is for this once, and for everything.
 fn ai_for(root: str, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let s = settings(root)?
@@ -40,7 +40,7 @@ fn ai_for(root: str, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.St
 }
 /// The commands that somebody said yes to, for one project. This is in their own folder: a project that came from somewhere else
 /// could otherwise bring the yes with it.
-priv fn agreed_file(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } { "${folder(ai_file())}/agreed/${hash_of(std.sys.Fs.resolve(root)?)}" }
+priv fn agreed_file(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } { "${folder(ai_file())}/agreed/${hash_of(whole_path(root)?)}" }
 fn agreed_before(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } { (std.sys.Fs.read_text(agreed_file(root)?) ?? "").split("\n") }
 fn agreed_now(root: str, before: Vec<str>, new: Vec<str>) needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let all = before.clone()
@@ -50,10 +50,9 @@ fn agreed_now(root: str, before: Vec<str>, new: Vec<str>) needs { std.sys.Env, s
     std.sys.write_text(to, std.text.join(all, "\n"))?
 }
 /// How it is asked: a command that reads the question and writes the answer. For an agent, that is Given itself.
-priv fn Named.runs(a: Named, here: str, pictures: Vec<Picture>) -> str {
+priv fn Named.runs(a: Named, own: str, pictures: Vec<Picture>) -> str {
     if !a.acp { return "${a.command}${if a.pictures.contains("{}") { std.text.join(pictures.map { p => " ${a.pictures.replace("{}", in_quotes(p.at))}" }, "") } else { "" }}" }
-    // The shell asks who started it, the way hold.blood does. On a Mac that can be a path from the folder where Given was started.
-    "cd ${in_quotes(here)} && exec \"$$(readlink \"/proc/$$PPID/exe\" 2>/dev/null || ps -o comm= -p \"$$PPID\")\" answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}${std.text.join(pictures.map { p => " ${in_quotes(p.name)} ${in_quotes(p.at)}" }, "")}"
+    "exec ${in_quotes(own)} answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}${std.text.join(pictures.map { p => " ${in_quotes(p.name)} ${in_quotes(p.at)}" }, "")}"
 }
 fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
 /// Everyone who may answer this.
@@ -74,7 +73,8 @@ priv fn Named.hears(a: Named, q: Question) -> str {
     "${q.system}\n\n${q.asks}$more"
 }
 priv fn key(command: str, q: Question) -> str { hash_of("$command\n${q.system}\n${q.asks}${std.text.join(q.pictures.map { p => " ${p.mark}" }, "")}") }
-fn hash_of(s: str) -> str { hash_of_bytes(std.bytes.of_str(s)) }
+/// The same for a file that has other ends of lines, because git gives it those on Windows.
+fn hash_of(s: str) -> str { if s.contains("\r\n") { hash_of_bytes(std.bytes.of_str(s.replace("\r\n", "\n"))) } else { hash_of_bytes(std.bytes.of_str(s)) } }
 fn hash_of_bytes(all: [u8]) -> str {
     let (a, b): (u64, u64) = (14695981039346656037, 7809847782465536322)
     for c in all { a = mixed(a, c, 1099511628211); b = mixed(b, c, 6364136223846793005) }
@@ -104,7 +104,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
     let at = "${ai.root}/.given/answers"
     std.sys.Fs.make_dir_all(at)?
     let who = all.map { q => ai.members(q) }
-    let here = std.sys.Fs.resolve(".")?
+    let own = own_program()?
     let spread = all.map { q => ai.s.who(q.role).spread }
     // Where the answer is. Whoever of them gave it, it counts.
     let where_ = all.map { _q => "" }
@@ -156,7 +156,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             for x in some {
                 let (i, a) = x.clone()
                 let k = key(a.is(), all[i])
-                let c = shell("${if ai.hides.is_empty() { "" } else { "unset ${std.text.join(ai.hides, " ")}\n" }}${a.runs(here, all[i].pictures)}", std.sys.temp_dir(), .None, patience)
+                let c = shell("${if ai.hides.is_empty() { "" } else { "unset ${std.text.join(ai.hides, " ")}\n" }}${a.runs(own, all[i].pictures)}", std.sys.temp_dir(), .None, patience)
                 let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
                 try {
                     let child = std.sys.spawn_io(c, options)?
@@ -180,6 +180,8 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
                 let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => { late = true; false } }
                 ai.paid(a, k)
                 let said = std.sys.Fs.read_text("$at/$k.said") ?? ""
+                // On Windows many programs end a line their own way, and files that were made there have to work elsewhere.
+                if on_windows() && said.contains("\r\n") { said = said.replace("\r\n", "\n"); try { std.sys.write_text("$at/$k.said", said)? } catch { std.sys.IoError { .. } => {} } }
                 if ok && !said.trim().is_empty() {
                     try { std.sys.Fs.rename("$at/$k.said", "$at/$k")?; where_[i] = k.clone(); ai.timed(all[i], k) } catch { std.sys.IoError { .. } => not.push((i, a.clone())) }
                     ai.asked += 1

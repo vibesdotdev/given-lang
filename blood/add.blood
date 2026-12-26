@@ -90,14 +90,14 @@ priv fn parts_of(from: str) -> (str, str, str) {
     if i < from.len() { rest = cut(from, 0, i); version = cut(from, i + 1, from.len()) }
     let start = if rest.contains("://") { (rest.find("://") ?? 0) + 3 } else { 0 }
     let k = rest.find_from("//", start) ?? { return (rest, "", version) }
-    (cut(rest, 0, k), std.path.normalize(cut(rest, k + 2, rest.len())), version)
+    (cut(rest, 0, k), tidy(cut(rest, k + 2, rest.len())), version)
 }
 priv fn is_address(from: str) -> bool { from.contains("://") || from.starts_with("git@") }
 
 /// Gets it into `to`. False when it isn't there.
-priv fn fetched(root: str, from: str, to: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+priv fn fetched(root: str, from: str, to: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let (address, inside, version) = parts_of(from)
-    let at = std.path.join(root, address)
+    let at = slashes(std.path.join(root, address))
     if is_address(address) {
         if version.starts_with("-") { fail Stopped { why: "\"$version\" can't be a version." } }
         let x = ran(shell("GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 ${if version.is_empty() { "" } else { "--branch ${in_quotes(version)} " }}-- ${in_quotes(address)} ${in_quotes("$to/all")}", "", .None, 300), "$to/log")?
@@ -119,7 +119,7 @@ priv fn name_of(from: str) -> str { let (address, inside, _v) = parts_of(from); 
 fn add(root: str, from: str, into: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if !(std.sys.Fs.exists("$root/$into") ?? false) { fail Stopped { why: if into == "main.given" { NO_MAIN } else { "There is no $into here." } } }
     let (pid, n) = std.sys.Fs.temp_seed("given")
-    let aside = "${std.sys.temp_dir()}/given-add-$pid-$n"
+    let aside = "${slashes(std.sys.temp_dir())}/given-add-$pid-$n"
     std.sys.Fs.create_dir_mode(aside, 448)?
     try { let c = add_from(root, from, into, aside, how)?; std.sys.Fs.remove_tree(aside)?; c } catch { e => { try { std.sys.Fs.remove_tree(aside)? } catch { std.sys.IoError { .. } => {} }; fail e } }
 }
@@ -192,7 +192,7 @@ priv fn add_from(root: str, said: str, into: str, aside: str, how: How) -> u8 ne
         std.sys.write_text("$root/$into", "${std.text.join(whole, "\n")}\n\n$l\n")?
     }
     std.sys.Fs.make_dir_all("$root/plugins")?
-    let x = ran(shell("cp -R ${in_quotes(it)} ${in_quotes(std.path.join(std.sys.Fs.resolve(root)?, "plugins/$name"))}", "", .None, 60), "$aside/log")?
+    let x = ran(shell("cp -R ${in_quotes(it)} ${in_quotes("${whole_path(root)?}/plugins/$name")}", "", .None, 60), "$aside/log")?
     if !x.ok { fail Stopped { why: last(x.said, 800) } }
     write_plugin(root, name, "[plugin.$name]\nfrom = ${quoted(from)}\nmark = \"$mark\"\n")?
     tell("$name is in plugins/$name${if new { ", and $into says that you use it. Change those lines as you like" } else { "" }}. Next: given build")

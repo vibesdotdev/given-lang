@@ -57,25 +57,39 @@ struct Call { id: str, token: str, now: bool, asks: bool, name: str, args: std.j
 priv fn Call.key(c: Call) -> str { "${c.name} ${encoded(c.args)}" }
 
 /// `asks`: what a client could that began with a hello. `cancelled` and `reply` are what came in the meantime.
-struct Server { root: str, waits: u64, poller: std.sys.Poller, buffer: std.bytes.Bytes, gone: bool = false, asks: bool = false, cancelled: str = "", reply: std.json.Value = .Null, count: u64 = 0 }
+/// `input`: on Windows, a second Given that passes on what the client says, because there only that can be waited for with a limit.
+struct Server { root: str, waits: u64, poller: std.sys.Poller, input: Option<std.sys.IoChild> = .None, buffer: std.bytes.Bytes, gone: bool = false, asks: bool = false, cancelled: str = "", reply: std.json.Value = .Null, count: u64 = 0 }
 
 /// What is at work for a call. `with_it`: the call still waits for its answer. `since`: when the client first called. `alone`: since when nobody waits.
 struct Job { call: Call, folder: str, with_it: bool = true, since: u64, news: u64, alone: u64 = 0, n: u64 = 0, latest: str = "", takes: str = "", kept: Vec<str> = [], shown: str = "", asked: str = "", number: str = "", change: std.json.Value = .Null, shots: Vec<(str, str)> = [], question: str = "", about: str = "", at: str = "", suggest: Vec<str> = [], state: str = "", rounds: u64 = 0, said_yes: bool = false, nobody: str = "", refused: bool = false, ended: std.json.Value = .Null }
 
-fn mcp(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random } fails { Stopped, std.sys.IoError } {
+fn mcp(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Net } fails { Stopped, std.sys.IoError } {
     let folder = "."
     let waits = PATIENCE
     for i in 1..words.len() { if words[i - 1] == "--wait" { waits = std.num.parse_u64(words[i]) ?? { fail Stopped { why: "--wait is a number of seconds." } } } else if words[i] != "--wait" { folder = words[i].clone() } }
-    let root = std.sys.Fs.resolve(folder) ?? { fail Stopped { why: "There is no folder $folder." } }
+    let root = whole_path(folder) ?? { fail Stopped { why: "There is no folder $folder." } }
     let poller = std.sys.Poll.open()?
-    std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
-    let s = Server { root, waits, poller, buffer: std.bytes.Bytes.new() }
+    if !on_windows() { std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? }
+    let input: Option<std.sys.IoChild> = if on_windows() { .Some(std.sys.spawn_io(own(["pass-on"], "", .None)?, std.sys.SpawnOptions { stdin: .Inherit, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?) } else { .None }
+    let s = Server { root, waits, poller, buffer: std.bytes.Bytes.new(), input: move input }
+    let bad: Option<std.sys.IoError> = try { s.serve()?; .None } catch { std.sys.IoError { kind, path } => .Some(std.sys.IoError { kind, path }) }
+    let Server { input, .. } = move s
+    match move input { .Some(c) => std.sys.IoChild.abort(move c), .None => {} }
+    if bad is .Some(e) { fail e }
+    0
+}
+/// On Windows: says what it hears, as long as somebody says something.
+fn pass_on() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let heard = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut heard)? > 0 { std.sys.Stdio.write_out(heard.view_of())?; heard.consume(heard.len()) }
+    0
+}
+priv fn Server.serve(mut s: Server) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Net } fails { std.sys.IoError } {
     let next: Option<Call> = .None
     while !s.gone {
         if next is .Some(c) { let now = c.clone(); next = s.work(now)?; continue }
         if s.message(.None)? is .Some(m) { next = s.handled(m)? }
     }
-    0
 }
 
 priv fn Server.say(s: Server, json: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(std.bytes.of_str("$json\n"))? }
@@ -87,8 +101,15 @@ priv fn Server.answered(s: Server, c: Call, words: str, bad: bool, more: str) ne
 }
 const WHO: str = "\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"given\",\"version\":\"$VERSION\"}}"
 
+/// How much the client said, or nothing when that took too long.
+priv fn Server.hears_more(mut s: Server, ns: u64) -> Option<u64> needs { std.sys.Process } fails { std.sys.IoError } {
+    let c = std.mem.replace(mut s.input, .None) ?? { return .Some(0) }
+    let n: Option<u64> = try { .Some(c.read_stdout_within(mut s.buffer, ns)?) } catch { std.sys.IoError { kind, .. } => if kind == .TimedOut { .None } else { .Some(0) } }
+    if std.mem.replace(mut s.input, .Some(move c)) is .Some(other) { std.sys.IoChild.abort(move other) }
+    n
+}
 /// The next thing that the client says, or nothing when it says nothing for so long.
-priv fn Server.message(mut s: Server, ns: Option<u64>) -> Option<std.json.Value> needs { std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
+priv fn Server.message(mut s: Server, ns: Option<u64>) -> Option<std.json.Value> needs { std.sys.Stdio, std.sys.Poll, std.sys.Process } fails { std.sys.IoError } {
     let seen: u64 = 0
     loop {
         let end: Option<u64> = .None
@@ -104,6 +125,10 @@ priv fn Server.message(mut s: Server, ns: Option<u64>) -> Option<std.json.Value>
             continue
         }
         if s.gone { return .None }
+        if on_windows() {
+            match s.hears_more(ns ?? 3600000000000)? { .None => { if ns.is_some() { return .None } }, .Some(n) => { if n == 0 { s.gone = true } } }
+            continue
+        }
         let events: Vec<std.sys.PollEvent> = []
         if std.sys.Poll.wait(mut s.poller, mut events, ns)? == 0 { if ns.is_some() { return .None }; continue }
         if std.sys.Stdio.read_in(mut s.buffer)? == 0 { s.gone = true }
@@ -164,7 +189,7 @@ priv fn wrong_with_args(c: Call) -> str {
 priv fn Server.folder_of(s: Server, c: Call) -> str needs { std.sys.Fs } fails { Stopped } {
     let app = text(c.args, "app")
     if app.is_empty() { return s.root.clone() }
-    let whole = std.sys.Fs.resolve(std.path.join(s.root, app)) ?? ""
+    let whole = whole_path(std.path.join(s.root, app)) ?? ""
     if !is_under(s.root, whole) || !(std.sys.Fs.exists(whole) ?? false) { fail Stopped { why: "There is no folder $app in ${s.root}." } }
     whole
 }
@@ -190,33 +215,40 @@ while [ $n -lt 60 ]; do
 done"##
 
 /// The command and its words. What an AI wrote is one word with something before it, so that none of it is ever an option.
-priv fn words_of_call(c: Call) -> str {
-    let more = match c.name {
-        "change" => " ${as_word(text(c.args, "words"))}${if text(c.args, "pointing_at").trim().is_empty() { "" } else { " --pointing-at ${as_word(text(c.args, "pointing_at"))}" }}"
-        "check" => std.text.join(texts(c.args, "files").map { f => " ${in_quotes(seen(if f.starts_with("./") { f.clone() } else { "./$f" }))}" }, "")
-        _ => ""
+priv fn words_of_call(c: Call) -> str { "${c.name}${std.text.join(words_after(c).map { w => " ${if w == "--pointing-at" { w.clone() } else { in_quotes(w) }}" }, "")}" }
+priv fn words_after(c: Call) -> Vec<str> {
+    match c.name {
+        "change" => { let all = [as_word(text(c.args, "words"))]; if !text(c.args, "pointing_at").trim().is_empty() { all.push("--pointing-at"); all.push(as_word(text(c.args, "pointing_at"))) }; all }
+        "check" => texts(c.args, "files").map { f => seen(if f.starts_with("./") { f.clone() } else { "./$f" }) }
+        _ => []
     }
-    "${c.name}$more"
 }
-priv fn as_word(s: str) -> str { let w = seen(s).trim(); in_quotes(if w.starts_with("-") { " $w" } else { w }) }
+priv fn as_word(s: str) -> str { let w = seen(s).trim(); if w.starts_with("-") { " $w" } else { w } }
 
-priv fn Server.end(s: Server, j: Job, move child: std.sys.IoChild) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+priv fn Server.end(s: Server, j: Job, move child: std.sys.IoChild) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } fails { std.sys.IoError } {
     std.sys.IoChild.abort(move child)
     if !j.number.is_empty() { try { std.sys.Fs.remove("${j.folder}/$ASKED")? } catch { std.sys.IoError { .. } => {} } }
     let logs = "${j.folder}/.given/running/logs"
+    if on_windows() { try { stop_after(j.folder)? } catch { Stopped { .. } => {}, e => { fail e } }; return }
     if j.call.name == "run" && std.sys.Fs.exists(logs)? { ran(shell(CHILD.replace("AFTER", "true").replace("WORDS", "stop").replace("mcp=", "cd ${in_quotes(s.root)}; mcp=").replace("exec ", "cd ${in_quotes(j.folder)}; exec "), s.root, .None, 60), "$logs/stopped")?; () }
     if std.sys.Fs.exists("${j.folder}/.given")? { ran(shell(TIDY, j.folder, .None, 30), "${j.folder}/.given/held")?; () }
 }
 /// Does what a call asks, to the end. Another call that came instead of it, when there was one.
-priv fn Server.work(mut s: Server, call: Call) -> Option<Call> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random } fails { std.sys.IoError } {
+priv fn Server.work(mut s: Server, call: Call) -> Option<Call> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Net } fails { std.sys.IoError } {
     if !call.state.is_empty() { s.answered(call, "Nothing waits for this answer any more. Call ${call.name} again, and it goes on from what is there.", true, "")?; return .None }
     let folder = try { s.folder_of(call)? } catch { Stopped { why } => { s.answered(call, why, true, "")?; return .None } }
     let j = Job { call: call.clone(), folder: folder.clone(), since: s.time(), news: s.time() }
     s.cancelled = ""
     let script = CHILD.replace("AFTER", if call.name == "run" { "exec \"$$exe\" stop" } else { "true" }).replace("exec \"$$exe\" WORDS", "cd ${in_quotes(folder)} && exec \"$$exe\" ${words_of_call(call)}")
-    let child = std.sys.spawn_io(shell(script, s.root, .None, 0), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: true, reset_sigpipe: true })?
+    // On Windows all of a group ends with this program, so nobody has to wait for that.
+    let c = shell(script, s.root, .None, 0)
+    if on_windows() { let words: Vec<str> = [call.name.clone()]; words.append_move(words_after(call)); words.push("--json"); c = own(words, folder, .None)? }
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: true, reset_sigpipe: true })?
     let went = try { s.at_work(mut j, mut child)? } catch { e => { s.end(j, move child)?; fail e } }
-    if went.early { s.end(j, move child)? } else { std.sys.IoChild.abort(move child) }
+    if went.early { s.end(j, move child)? } else if on_windows() {
+        // An app that was started goes on.
+        match std.sys.IoChild.detach(move child) { .Ok { value: _ } => {}, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child) } }
+    } else { std.sys.IoChild.abort(move child) }
     went.next
 }
 /// `early`: the command has to end, though it isn't done. `next`: for another call.
@@ -452,7 +484,7 @@ fn seen(s: str) -> str {
 }
 /// A picture that the tester made, as the protocol has it. The tester says where it is, so it is looked at if that is so.
 priv fn picture_in(folder: str, path: str) -> Option<str> needs { std.sys.Fs } {
-    let whole = std.sys.Fs.resolve("$folder/$path") ?? { return .None }
+    let whole = whole_path("$folder/$path") ?? { return .None }
     if !whole.starts_with("$folder/.given/tried/") && !whole.starts_with("$folder/.given/looks/") { return .None }
     let bytes = std.sys.Fs.read(whole) ?? { return .None }
     if bytes.len() < 8 || bytes.len() > 3000000 { return .None }
@@ -465,13 +497,13 @@ priv fn picture_in(folder: str, path: str) -> Option<str> needs { std.sys.Fs } {
 priv fn Server.look(s: Server, root: str, file: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     if !(std.sys.Fs.exists("$root/main.given")?) { return "There is no main.given in $root, and every app starts with one.\n- Is the app in another folder? Say which, in \"app\".\n- Is it a new app? Write main.given there, in the person's own words, for example:\n\n  # My reading list\n\n  I write down the title and the author of books I want to read.\n  When I have read one, it goes to another list, with a note and one to five stars.\n  It is a page in the browser, only for me.\n\n  Then call build.\n- Is there an app already, made without Given? The person can have it described: they run \"given read\" there, in a terminal." }
     let files = read_all(root, "main.given")?
-    for f in files { if !is_under(root, std.sys.Fs.resolve(std.path.join(root, f.path))?) { fail Stopped { why: "${f.path} is a link to something outside the project, so I don't show it." } } }
+    for f in files { if !is_under(root, whole_path(std.path.join(root, f.path))?) { fail Stopped { why: "${f.path} is a link to something outside the project, so I don't show it." } } }
     let was = saved(root)
     let spec = if was is .Some(w) { w.spec.clone() } else { std.json.Value.Null }
     let last = json_in(std.sys.Fs.read_text("$root/.given/last.json") ?? "") ?? .Null
     let tried = if at(last, "checks") is .Some(c) { c.to_owned() } else { std.json.Value.Null }
     if !file.is_empty() {
-        let path = std.path.normalize(file)
+        let path = tidy(file)
         for f in files { if f.path == path {
             let out = f.numbered()
             for p in list(spec, "pieces") { if text(p, "id") == piece_of(path) || (list(p, "has_to").any { h => from_file(h, path) }) { out.push("\nIn the spec, as the piece ${text(p, "id")}:\n${pretty(p)}\n") } }
@@ -510,7 +542,8 @@ priv fn is_running(root: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     let at = "$root/.given/running"
     let first_of = (std.sys.Fs.read_text("$at/pids") ?? "").split("\n")[0].trim()
     if !is_number(first_of) { return "It isn't running.\n" }
-    if !ran(shell("ps -o stat=,args= -g $first_of | grep -v '^ *Z' | grep -qF ${in_quotes(at)}", root, .None, 20), "$at/logs/looked")?.ok { return "It isn't running.\n" }
+    if on_windows() { if !is_held_by_one("$at/logs/${text(list(remembered(root, "plan.json") ?? .Null, "start")[0], "name")}.held") { return "It isn't running.\n" } }
+    else if !ran(shell("ps -o stat=,args= -g $first_of | grep -v '^ *Z' | grep -qF ${in_quotes(at)}", root, .None, 20), "$at/logs/looked")?.ok { return "It isn't running.\n" }
     let r = Running { root: root.clone(), code: "", layout: remembered(root, "plan.json") ?? .Null, checking: false, at: at.clone(), vars: (std.sys.Fs.read_text("$at/vars") ?? "").split("\n"), ports: [] }
     let v = json_in("{\"places\":${r.places().replace(r.secret(), "…")}}") ?? .Null
     "It is running:\n${std.text.join(list(v, "places").map { p => "  ${text(p, "name")}: ${text(p, "at")}\n" }, "")}"
