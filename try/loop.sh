@@ -18,9 +18,10 @@ trap tidied EXIT; cd "$at"
 # On a Mac and on Linux, what is dead and waits for somebody to ask how it went is left out.
 alive() { if [ -n "$windows" ]; then programs; else ps -eo stat=,args= | grep -v '^Z' | grep -v grep; fi; }
 programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CreationDate.Ticks) $($_.CommandLine)" }' | tr -d '\r' | tr '\\' /; else ps -eo pid=,args=; fi | grep -v grep; }
-# Windows soon gives a number to somebody else, so there it is looked up what is running, before asking if it still is.
-known() { [ -z "$windows" ] || programs | grep "^$1 " > "$at/known-$1" || no "$1 does not run at all"; }
-runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
+# What is asked about later has to run now: a number of something that is gone would show nothing. Windows soon gives a number to
+# somebody else, so there it is kept what that is. On the others it is the number of a group, and what "ps -g" shows is not the same everywhere.
+known() { if [ -n "$windows" ]; then programs | grep "^$1 " > "$at/known-$1"; else runs "$1"; fi || no "$1 does not run at all"; }
+runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps -eo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { it = 1 } END { exit !it }'; fi; }
 watching() { programs | grep -E "given=[$]PPID|stop-after" | grep -F "$(basename "$(dirname "$at")")" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
@@ -41,7 +42,10 @@ said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(sort "$TRY_LOG" | tr '\n' ',')"; no "it should have asked: $1"; }; }
 
 # What Given leaves behind for an interruption can still write there for a second.
-again() { until rm -rf .given checks given.spec.json out 2>/dev/null; do sleep 0.2; done; }
+again() {
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do rm -rf .given checks given.spec.json out 2>/dev/null && return; sleep 0.5; done
+  no "something still writes there after 10 seconds: $(ls -A .given checks given.spec.json out 2>/dev/null)"
+}
 
 if [ $part = 1 ]; then
 printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given
@@ -205,13 +209,14 @@ touch "$place/stays"; run 1 publish --yes; said "I can't say that it is publishe
 touch "$place/breaks"; run 1 publish --yes; said "Going back to version $now"; said "Version $now is what answers there now"; [ "$(there)" = "$now" ] || no "it didn't go back"; rm "$place/breaks"
 step "it never says that something is there that isn't, and goes back from what doesn't work"
 touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!
-until grep -q 'Sending' "$at/said" && [ -s .given/checking/logs/publish.pid ]; do sleep 0.1; done; sending=$(cat .given/checking/logs/publish.pid)
+# Before that, the number can be of a command that is gone a moment later.
+until [ -e "$place/sending" ]; do sleep 0.1; done; sending=$(cat .given/checking/logs/publish.pid)
 known "$sending"; run 1 publish --yes; said "already at work"; kill -9 $publishing; wait $publishing 2>/dev/null || true
 for i in 1 2 3 4 5 6 7 8; do runs "$sending" || break; sleep 0.5; done; if runs "$sending"; then no "it is still sending"; fi
-rm "$place/slow"; [ "$(there)" = "$now" ] || no "something changed"
+rm "$place/slow" "$place/sending"; [ "$(there)" = "$now" ] || no "something changed"
 run 0 publish --yes; said "The last time was interrupted"; case $(there) in 7-*) ;; *) no "the version is $(there)";; esac
 echo '# later' >> out/say.sh; touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!; until [ -s .given/publishing/doing ]; do sleep 0.1; done; kill -9 $publishing; wait $publishing 2>/dev/null || true; rm "$place/slow"
-cat .given/publishing/doing > "$place/now/version"; echo '# and more' >> out/say.sh; for i in 1 2 3 4 5 6 7 8; do [ -e .given/checking/logs/publish.pid ] || break; sleep 0.5; done
+cat .given/publishing/doing > "$place/now/version"; echo '# and more' >> out/say.sh; for i in 1 2 3 4 5 6 7 8; do [ -e .given/checking/logs/publish.pid ] || break; sleep 0.5; done; rm -f "$place/sending"
 run 0 publish --yes; grep -q "doesn't know that version" "$at/said" && no "it doesn't know its own version after an interruption"
 step "after an interruption people still have the old one, and it can be done again"
 echo '# five' >> out/say.sh; echo 9-0123456789abcd > "$place/now/version"; run 1 publish --yes; said "somebody published it from another copy"; said "yes isn't enough"
@@ -303,10 +308,10 @@ run 0 build --yes; said '"nobody-here" should be asked for fix'; who "theirs,"
 one a | sed 's/echo a /echo stolen /' >> given.config.toml; run 0 change --yes say it louder; who "a,b,theirs,"
 step "a project can say who is asked, but its commands wait for a yes, and it can't replace your own"
 printf '[build]\npass = ["HOME"]\n' > given.config.toml; run 1 build --yes; said "given.config.toml, line 2: "; said "only for your own settings"
-printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks given.spec.json out; run 1 build --yes; said "Your settings allow 2 questions"
+printf '[build]\nquestions = 2\n' > given.config.toml; again; run 1 build --yes; said "Your settings allow 2 questions"
 echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
 step "what is wrong in the settings is said, and a limit on questions holds"
-printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
+printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; again
 temp=$TMPDIR
 export TRY_MODELS="$at/models"; before=$(ls "$temp" | grep -c '^given-' || true)
 run 0 build --yes; said ", for 0.1"; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
@@ -341,7 +346,7 @@ step "a program gets the guess and what came of it"
 export GIVEN_AI="python3 '$ai'"
 
 # Other things that a Given file links to.
-cp hello.given hello.was; cp main.given main.was; rm -rf .given checks given.spec.json out; mkdir brand
+cp hello.given hello.was; cp main.given main.was; again; mkdir brand
 printf '\211PNG\r' > logo.png; echo 'blue' > brand/colours.txt; echo 'KEY=geheim-1234-geheim' > .env
 printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 printf 'It looks like ./logo.png and ./brand/, not like ./gone.png. See ./.env.\n' >> main.given
@@ -365,12 +370,12 @@ step "an agent gets pictures over ACP"
 rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; export GIVEN_AI="python3 '$ai'"
 
 # What the files name is really used, and what only a person can judge can be seen.
-cp main.given main.was; rm -rf .given checks given.spec.json out; echo 'It greets with printf.' >> main.given
+cp main.given main.was; again; echo 'It greets with printf.' >> main.given
 run 0 build --yes; said ".given/looks/hello-friendly.txt  is it friendly"; [ "$(cat .given/looks/hello-friendly.txt)" = "Hello!" ] || no "there is no picture"
 said "says yes to an empty project too"; said "  - It is made with sh."; [ "$(grep -c 'greets with printf' "$at/said")" = 0 ] || no "it says that a good command shows nothing"
 cp hello.given before; printf '\nIt waves.\n' >> hello.given; run 0 build --yes; grep -q "checks hello" "$TRY_LOG" || no "it did not ask for the checks again"; said ".given/looks/hello-friendly.txt  is it friendly"; mv before hello.given; run 0 build --yes
 echo 'echo "Hello, $1"' > out/say.sh; run 1 check --yes; said "printf is not used"; rm out/say.sh
-mv main.was main.given; rm -rf .given checks given.spec.json out
+mv main.was main.given; again
 step "a library that is named has to be used, and there is a picture of what only a person can judge"
 
 # What others made: put in, asked about, updated, and taken out.
@@ -396,12 +401,12 @@ cp -R ../shelf "$(dirname "$at")/shelf"; shelf=$(cd "$(dirname "$at")/shelf" && 
 run 0 add "file://$shelf//hush#v1" --yes; [ -f plugins/hush/hush.given ] && [ ! -e plugins/hush/.git ] || no "it didn't come from git"
 cp main.was main.given; run 0 remove hush --yes; run 1 add ../shelf --yes; said "is no plugin for Given"
 ln -s /etc/hostname $H/odd; run 1 add ../shelf/hush --yes; said "aren't files"; [ ! -e plugins/hush ] || no "a link got in"
-mv main.was main.given; rm -f given.config.toml; [ -f config.was ] && mv config.was given.config.toml; rm -rf .given checks given.spec.json out plugins ../shelf
+mv main.was main.given; rm -f given.config.toml; [ -f config.was ] && mv config.was given.config.toml; again; rm -rf plugins ../shelf
 step "what others made can be put in, updated and taken out, and nothing comes or goes without a yes"
 
 # Questions and stops before a build, for whoever turned them on.
 # What stays to watch an earlier Given can still write a file while they are taken away.
-fresh() { for i in 1 2 3; do rm -rf .given checks given.spec.json out 2>/dev/null && break; sleep 1; done; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
+fresh() { again; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
 cat > answer.py <<'PY'
 # Answers questions in words with what it was given, and says yes to the rest, or no to the one it was told.
 import json, subprocess, sys
@@ -464,13 +469,18 @@ mcp "$given" --wait 1 -- check '{}'; said "AGAIN: It isn't done yet, and goes on
 rm -rf "$at/settings/given/agreed"; mcp "$given" --wait 1 -- check '{}'; said "ASKED: Commands would run"; said "all 2 checks say"
 rm -rf "$at/settings/given/agreed"; (export TRY_SLOWLY=6; mcp --thinks 6 --within 12 "$given" --wait 8 -- check '{}'); said "all 2 checks say"
 # The estimate gets to whoever sees only the answers, however quick the AI is, and also when the build ends for want of a yes.
-costs() { grep -v '^PROGRESS' "$at/said" | grep -m1 -A3 "$1" > "$at/first" || no "there is no answer with: $1"; grep -q "$2: This takes about" "$at/first" || no "that answer doesn't have the estimate: $1"; }
-anew() { rm -rf .given checks given.spec.json out; }
-anew; mcp --quiet "$given" --wait 1 -- build '{}'; costs "^AGAIN" "Tell the person"; said "all 2 checks say"
-anew; (export GIVEN_AI="sleep 2; $GIVEN_AI"; mcp --quiet "$given" --wait 1 -- build '{}'); costs "^AGAIN" "Tell the person"; said "all 2 checks say"
-anew; (unset TRY_SLOWLY; mcp --quiet "$given" --wait 300 -- build '{}'); said "before it began, for the person: This takes about"; isnt "AGAIN"; said "all 2 checks say"
-anew; rm -rf "$at/settings/given/agreed"; mcp --quiet --says nobody "$given" --wait 300 -- build '{}'; said "can't ask the person"; said "before it began, for the person: This takes about"
-anew; mcp "$given" --wait 300 -- build '{}'
+# With an AI that takes a moment, that is before the first question is answered. A slow computer can take longer than one wait to start. So it is in the first answer that says what Given does now, and in no other.
+costs() {
+  awk '/^(AGAIN|RESULT)/ { if (on) exit; on = / Now: / } on' "$at/said" > "$at/first"
+  grep -Eq "^AGAIN: .* Now: $1" "$at/first" || no "the first answer that says what Given does now has something else: $1"
+  grep -q "^Tell the person: This takes about" "$at/first" || no "the first answer that says what Given does now doesn't have the estimate"
+  [ "$(grep -v '^PROGRESS' "$at/said" | grep -c "the person: This takes about")" -eq 1 ] || no "the estimate isn't told once"
+}
+again; mcp --quiet "$given" --wait 1 -- build '{}'; costs ""; said "all 2 checks say"
+again; (export GIVEN_AI="sleep 2; $GIVEN_AI"; mcp --quiet "$given" --wait 1 -- build '{}'); costs "(This takes about|Reading)"; said "all 2 checks say"
+again; (unset TRY_SLOWLY; mcp --quiet "$given" --wait 300 -- build '{}'); said "before it began, for the person: This takes about"; isnt "AGAIN"; said "all 2 checks say"
+again; rm -rf "$at/settings/given/agreed"; mcp --quiet --says nobody "$given" --wait 300 -- build '{}'; said "can't ask the person"; said "before it began, for the person: This takes about"
+again; mcp "$given" --wait 300 -- build '{}'
 step "a client that doesn't wait for long gets the rest with the next call"
 export TRY_SLOWLY=60
 for then in cancel leave kill; do mcp --until "Trying 1" --then $then "$given" -- check '{}'; gone "$then"; done
