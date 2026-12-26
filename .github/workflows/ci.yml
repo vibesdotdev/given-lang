@@ -2,6 +2,7 @@
 name: CI
 on:
   push:
+    branches: ['**'] # not a tag: the release does all of this for it
   pull_request: # only from a fork: one from here was tested when it was pushed
   workflow_dispatch:
   workflow_call:

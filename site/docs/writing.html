@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/writing.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Writing Given files | Given</title>
+<meta name="description" content="A Given file is plain text. There are no special words to learn, and no order to keep to. Write it the way you would explain the app to somebody who is going to build it for you.">
+<link rel="canonical" href="https://given.vibes.dev/docs/writing.html">
+<meta property="og:title" content="Writing Given files">
+<meta property="og:description" content="A Given file is plain text. There are no special words to learn, and no order to keep to. Write it the way you would explain the app to somebody who is going to build it for you.">
+<meta property="og:url" content="https://given.vibes.dev/docs/writing.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Writing Given files</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html" aria-current="page">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Writing Given files</h1>
+<p>A Given file is plain text. There are no special words to learn, and no order to keep to. Write it the way you would explain the app to somebody who is going to build it for you.</p>
+<h2 id="one-file-for-each-piece">One file for each piece</h2>
+<p>An app starts at <code>main.given</code>. When it gets bigger, give each piece a file of its own: a page, a command, an endpoint. Link to it with its path, starting with <code>./</code> or <code>../</code>:</p>
+<div class="window"><div class="bar"><b>main.given</b></div><ol class="given"><li class="h">split: who owes whom after a trip together</li><li class="gap" aria-hidden="true"></li><li>This app is called <span class="str">"split"</span>. It is a command for the terminal, written in <span class="prp">Python</span>.</li><li>Everything is kept in one file, <span class="typ">split.json</span>, in the folder where it is used.</li><li class="gap" aria-hidden="true"></li><li>- `split paid`, for <span class="key">when</span> somebody paid, is in <span class="typ">./paid.given</span>.</li><li>- `split settle`, for who gives how much to whom, is in <span class="typ">./settle.given</span>.</li></ol></div>
+<p>The pieces are built at the same time, and when you change one file, only what it matters for is looked at again.</p>
+<h2 id="say-what-somebody-would-notice">Say what somebody would notice</h2>
+<p>Given checks your app from the outside, the way people use it. So the best sentences say what somebody sees, and what happens when something goes wrong:</p>
+<div class="window"><div class="bar"><b>settle.given</b></div><ol class="given"><li class="h">split settle</li><li class="gap" aria-hidden="true"></li><li>`split settle` says who gives how much to whom, so that everyone has paid the same for what was for them.</li><li>Each on a line of its own, like <span class="str">"Ben gives Ana 10.00"</span>.</li><li class="gap" aria-hidden="true"></li><li><span class="key">When</span> nobody owes anything, it says <span class="str">"Nobody owes anything."</span></li><li class="gap" aria-hidden="true"></li><li><span class="key">For example</span>, <span class="key">when</span> <span class="prp">Ana</span> paid <span class="num">10</span> for <span class="prp">Ana</span>, <span class="prp">Ben</span> and <span class="prp">Cleo</span>, then <span class="prp">Ben</span> gives <span class="prp">Ana 3</span>.<span class="num">33</span> and <span class="prp">Cleo</span> gives <span class="prp">Ana 3</span>.<span class="num">33</span>.</li></ol></div>
+<ul><li>Words in quotes are taken exactly as they are.</li>
+<li>An example settles what a rule leaves open. Here it says what happens to the last cent.</li>
+<li>Say the limits: how many, how long, who may do it.</li></ul>
+<p>What only a person can judge, such as "calm and roomy", you can write too. Given shows you a picture of it, and you decide.</p>
+<h2 id="choose-what-its-made-with">Choose what it's made with</h2>
+<p>Given has no favourite language, framework or database. If you have, say so:</p>
+<div class="window"><div class="bar"><b>main.given</b></div><ol class="given"><li>The server is written in <span class="prp">TypeScript</span> and runs on <span class="prp">Bun</span>.</li><li>In development, <span class="prp">Postgres</span> runs in a <span class="prp">Docker</span> container, made from the image postgres:<span class="num">17</span>.</li><li>The pages are tried in <span class="prp">Blood</span> <span class="prp">Browser</span>, with <span class="prp">Playwright</span>.</li><li>The code passes `tsc --noEmit` with <span class="str">"strict"</span> on.</li></ol></div>
+<p>What you don't say, the AI decides, and tells you what it chose.</p>
+<h2 id="show-it-what-you-mean">Show it what you mean</h2>
+<p>Link to a sketch, a screenshot, a style sheet, your own code or a folder, and it counts like what you write:</p>
+<div class="window"><div class="bar"><b>main.given</b></div><ol class="given"><li>The page looks like ./sketch.png.</li><li>It uses ./brand/colours.css as it is, and ./brand/logo.png.</li></ol></div>
+<p>What the app needs as it is, such as the logo, is copied into it. When you change a linked file, what rests on it is built again.</p>
+<p>To look at pictures, your AI has to be able to, and Given has to know how to show them. <a href="settings.html#pictures">How to set that</a>. When it can't see them, Given tells you.</p>
+<h2 id="when-it-isnt-clear-enough">When it isn't clear enough</h2>
+<p>Given needs every sentence to lead to something it can build. When one doesn't, it shows how it would say it, and changes your file only after your yes. When only you can know the answer, it asks, and tells you the file and the line.</p>
+<p>With <code>given build --ask</code> it asks first about everything that only you can decide, and puts your answers in your files.</p>
+<p class="after">Next: <a href="commands.html">The commands</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#one-file-for-each-piece">One file for each piece</a><a href="#say-what-somebody-would-notice">Say what somebody would notice</a><a href="#choose-what-its-made-with">Choose what it's made with</a><a href="#show-it-what-you-mean">Show it what you mean</a><a href="#when-it-isnt-clear-enough">When it isn't clear enough</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/studio.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Given Studio | Given</title>
+<meta name="description" content="See your app, click on something in it, and write what should be different. You see how your Given files would change, and when you say yes it is built.">
+<link rel="canonical" href="https://given.vibes.dev/docs/studio.html">
+<meta property="og:title" content="Given Studio">
+<meta property="og:description" content="See your app, click on something in it, and write what should be different. You see how your Given files would change, and when you say yes it is built.">
+<meta property="og:url" content="https://given.vibes.dev/docs/studio.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Given Studio</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html" aria-current="page">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Given Studio</h1>
+<p>See your app, click on something in it, and write what should be different. You see how your Given files would change, and when you say yes it is built.</p>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">npm install</span> -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
+<span class="key">given-studio</span> --browser ~/dinner</code></pre></div>
+<p>The folder is one with a <code>main.given</code>, that was built once. It needs Node 22 or later.</p>
+<p>It says an address, and you open that in your browser. Whoever has the whole address can use the studio, so keep it to yourself.</p>
+<h2 id="in-a-window-of-its-own">In a window of its own</h2>
+<p>Without <code>--browser</code> it opens in a window of <a href="https://vibes.dev">Vibes</a> Desktop.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul><li>While something is built, you can write the next comment. It waits in a list.</li>
+<li>For an app without a page, such as a command, you write your comment and paste what you saw.</li>
+<li>When you close the studio, your app goes on running. <code>given stop</code> stops it.</li></ul>
+<p><a href="https://github.com/vibesdotdev/given-lang/blob/main/plugins/studio/README.md">More about it</a>, with how it keeps your app apart from the studio.</p>
+<p class="after">Next: <a href="mcp.html">Use it from your AI</a></p>
+</main>
+
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

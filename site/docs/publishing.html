@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/publishing.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Give it to people | Given</title>
+<meta name="description" content="Say in your files where the app goes:">
+<link rel="canonical" href="https://given.vibes.dev/docs/publishing.html">
+<meta property="og:title" content="Give it to people">
+<meta property="og:description" content="Say in your files where the app goes:">
+<meta property="og:url" content="https://given.vibes.dev/docs/publishing.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Give it to people</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html" aria-current="page">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Give it to people</h1>
+<p>Say in your files where the app goes:</p>
+<div class="window"><div class="bar"><b>main.given</b></div><ol class="given"><li>It runs on our server, shop.example, in /srv/shop. I get there with ssh.</li></ol></div>
+<p>Or that it's a web page in a certain git repository, or a package that people install. Then:</p>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">given publish</span></code></pre></div>
+<p>The first time, your AI works out the commands for that place, and you see them before anything runs. They are kept in your project. After that no AI is needed, so it can be done on a build server too.</p>
+<h2 id="what-happens">What happens</h2>
+<ol><li>All checks are tried. When one fails, nothing goes out.</li>
+<li>The new version is made and sent there, next to the one that people use now.</li>
+<li>People get the new one.</li>
+<li>Given looks if the new version really answers there. Only then it says "Published". When something else answers, it offers to go back.</li></ol>
+<p><code>given publish back</code> shows which versions are there, and <code>given publish back 6</code> goes back to one.</p>
+<h2 id="passwords-and-keys">Passwords and keys</h2>
+<p>They come from the variables in your terminal, such as <code>DEPLOY_TOKEN</code>. You see which command gets which one. They aren't shown, saved or given to an AI.</p>
+<h2 id="what-people-saved">What people saved</h2>
+<p>It stays as it is. Given makes no copy of it, and doesn't try the new version on it. When a new version saves other things than the one before, it asks you first.</p>
+<p class="after">Next: <a href="studio.html">Given Studio</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#what-happens">What happens</a><a href="#passwords-and-keys">Passwords and keys</a><a href="#what-people-saved">What people saved</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

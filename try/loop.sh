@@ -37,6 +37,11 @@ part=$2; mkdir "$at/tmp"; export TMPDIR="$at/tmp" TEMP="$at/tmp" TMP="$at/tmp"
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
 no() { echo "NOT RIGHT: $*"; cat "$at/said"; exit 1; }
+# Ends one program for good. In Git for Windows, kill ends whatever seems to come from it too, and can take somebody else for that.
+gone_now() {
+  case "$(uname)" in MINGW* | MSYS*) MSYS_NO_PATHCONV=1 taskkill /F /PID "$(cat "/proc/$1/winpid")" >/dev/null || no "I couldn't end $1" ;; *) kill -9 "$1" ;; esac
+  wait "$1" 2>/dev/null || true
+}
 run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
 said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(sort "$TRY_LOG" | tr '\n' ',')"; no "it should have asked: $1"; }; }
@@ -105,7 +110,7 @@ TRY_SLOWLY=60 GIVEN_PASS=TRY_SLOWLY "$given" check --yes >/dev/null 2>&1 & check
 until [ -s .given/checking/pids ] && [ -s .given/by ]; do sleep 0.1; done; app=$(head -1 .given/checking/pids)
 until [ -s .given/checking/logs/tester.pid ]; do sleep 0.1; done; tester=$(cat .given/checking/logs/tester.pid)
 known "$app"; known "$tester"; run 1 build --yes; said "already at work"
-kill -9 $checking; wait $checking 2>/dev/null || true
+gone_now $checking
 for i in 1 2 3 4 5 6 7 8; do runs "$app" || break; sleep 0.5; done
 if runs "$app"; then no "the app still runs after Given was interrupted"; fi
 if runs "$tester"; then no "the tester still runs after Given was interrupted"; fi
@@ -118,7 +123,7 @@ step "it isn't right when the files say something newer than the app"
 
 python3 -m http.server 27113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 0 run; said "Another program uses port 27113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
-kill $other; app=$(head -1 .given/running/pids); known "$app"; run 0 stop; if runs "$app"; then no "it is still running"; fi
+gone_now $other; app=$(head -1 .given/running/pids); known "$app"; run 0 stop; if runs "$app"; then no "it is still running"; fi
 given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
 
@@ -213,11 +218,11 @@ step "it never says that something is there that isn't, and goes back from what 
 touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!
 # Before that, the number can be of a command that is gone a moment later.
 until [ -e "$place/sending" ]; do sleep 0.1; done; sending=$(cat .given/checking/logs/publish.pid)
-known "$sending"; run 1 publish --yes; said "already at work"; kill -9 $publishing; wait $publishing 2>/dev/null || true
+known "$sending"; run 1 publish --yes; said "already at work"; gone_now $publishing
 for i in 1 2 3 4 5 6 7 8; do runs "$sending" || break; sleep 0.5; done; if runs "$sending"; then no "it is still sending"; fi
 rm "$place/slow" "$place/sending"; [ "$(there)" = "$now" ] || no "something changed"
 run 0 publish --yes; said "The last time was interrupted"; case $(there) in 7-*) ;; *) no "the version is $(there)";; esac
-echo '# later' >> out/say.sh; touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!; until [ -s .given/publishing/doing ]; do sleep 0.1; done; kill -9 $publishing; wait $publishing 2>/dev/null || true; rm "$place/slow"
+echo '# later' >> out/say.sh; touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!; until [ -s .given/publishing/doing ]; do sleep 0.1; done; gone_now $publishing; rm "$place/slow"
 cat .given/publishing/doing > "$place/now/version"; echo '# and more' >> out/say.sh; for i in 1 2 3 4 5 6 7 8; do [ -e .given/checking/logs/publish.pid ] || break; sleep 0.5; done; rm -f "$place/sending"
 run 0 publish --yes; grep -q "doesn't know that version" "$at/said" && no "it doesn't know its own version after an interruption"
 step "after an interruption people still have the old one, and it can be done again"
@@ -268,7 +273,7 @@ asked "checks hello,checks main,design,fix,judge,layout,layout,spec,spec,tester,
 grep -l "^What went wrong:" .given/answers/*.asked | while read -r f; do grep -qF "has to go to \$GIVEN_DATA" "$f" || no "whoever puts it right isn't told where the app may save things"; done
 step "the checks are tried on a copy of the code, which stays as it was"
 python3 -m http.server 27114 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
-run 1 check --yes; said "Something answers already"; kill $other; wait $other 2>/dev/null || true
+run 1 check --yes; said "Something answers already"; gone_now $other
 step "nothing is tried on an app that a person has running"
 run 0 take say.sh; grep -q 'geheim-1234-geheim' say.sh || no "the hidden line is gone"; run 0 check --yes; [ "$(./hello Ben)" = "Hello, Ben" ] || no "it isn't what the AI wanted"
 run 0 build --yes; asked ""
@@ -370,6 +375,18 @@ step "an AI that can't see a picture is told so, and so is the person"
 printf '\211PNG\r' > logo.png; printf "[ai.agent]\nacp = 'python3 \"%s\"'\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; run 0 build --yes; grep -q 'a picture' "$at/models.seen" || no "the agent got no picture"
 step "an agent gets pictures over ACP"
 rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; export GIVEN_AI="python3 '$ai'"
+
+# Four seats at a table, or the first who signs up: what runs out is taken by the first check that needs it.
+cp hello.given hello.was; again; echo 'There is only one seat.' >> hello.given
+run 0 build --yes; said "Done. The app does what all 4 checks say."; run 0 check --yes; said "what all 4 checks say"
+mv hello.was hello.given; again
+step "a check that needs an app nobody has used gets one"
+
+# A check with a step that nobody understands says nothing about the app, so it is no reason to change the code.
+cp hello.given hello.was; again; echo 'It never mumbles.' >> hello.given
+run 0 build --yes; said "2 checks can't be understood"; said "1 check still can't be understood"; said "Done. The app does what all 3 checks say."; said "(I found no way to write this check"
+mv hello.was hello.given; again
+step "a check that can't be understood is written again, and the code is left alone"
 
 # What the files name is really used, and what only a person can judge can be seen.
 cp main.given main.was; again; echo 'It greets with printf.' >> main.given

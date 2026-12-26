@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/commands.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The commands | Given</title>
+<meta name="description" content="All of them work on the app in the folder you are in.">
+<link rel="canonical" href="https://given.vibes.dev/docs/commands.html">
+<meta property="og:title" content="The commands">
+<meta property="og:description" content="All of them work on the app in the folder you are in.">
+<meta property="og:url" content="https://given.vibes.dev/docs/commands.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>The commands</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html" aria-current="page">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>The commands</h1>
+<p>All of them work on the app in the folder you are in.</p>
+<div class="wide"><table><thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>given build</code></th><td>makes the app that your files describe, or brings it up to date with them</td></tr>
+<tr><th scope="row"><code>given run</code></th><td>starts it on this computer, and says where it is. What you save in it is kept</td></tr>
+<tr><th scope="row"><code>given stop</code></th><td>stops it</td></tr>
+<tr><th scope="row"><code>given check</code></th><td>tries it again, without changing anything and without an AI. <code>given check server/add-todo.given</code> tries only what that file says</td></tr>
+<tr><th scope="row"><code>given change 'done to-dos go to the bottom'</code></th><td>changes your files to say that. You see how first, and then it is built</td></tr>
+<tr><th scope="row"><code>given back</code></th><td>shows the builds that came out right. <code>given back 2</code> goes back to the second one</td></tr>
+<tr><th scope="row"><code>given add</code> and <code>given remove</code></th><td>put in <a href="plugins.html">what others made</a>, and take it out again</td></tr>
+<tr><th scope="row"><code>given take out/server.ts</code></th><td>takes what the AI wants for a file that you changed by hand</td></tr>
+<tr><th scope="row"><code>given read</code></th><td>writes down what <a href="your-code.html#an-app-that-you-have-already">an app that you have already</a> does</td></tr>
+<tr><th scope="row"><code>given publish</code></th><td><a href="publishing.html">gets it to people</a></td></tr>
+<tr><th scope="row"><code>given ai 'the command'</code></th><td>says which AI to use. <code>given ai</code> alone shows who is asked for what</td></tr>
+<tr><th scope="row"><code>given mcp</code></th><td>lets <a href="mcp.html">an AI in another program</a> use Given</td></tr></tbody></table></div>
+<h2 id="options">Options</h2>
+<div class="wide"><table><thead><tr><th scope="col">Option</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>--yes</code></th><td>answers yes to what it would ask. When publishing, it is no yes to replacing what somebody else put there, or to an app that saves other things than before</td></tr>
+<tr><th scope="row"><code>--ask</code></th><td>with <code>build</code>: asks you first about what only you can decide</td></tr>
+<tr><th scope="row"><code>--json</code></th><td>for programs: every line that comes out is a JSON object. <a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md#for-programs-that-use-given">What is in them</a></td></tr></tbody></table></div>
+<h2 id="on-a-build-server">On a build server</h2>
+<p><code>given check --yes</code> needs no AI. It ends with an error when a check fails, and also when your files say something newer than the app does.</p>
+<h2 id="when-something-stops-it">When something stops it</h2>
+<p>Press Ctrl-C whenever you like. Every answer that the AI gave is kept, so <code>given build</code> goes on from there. The app that was being checked is stopped.</p>
+<p class="after">Next: <a href="checks.html">What is checked</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#options">Options</a><a href="#on-a-build-server">On a build server</a><a href="#when-something-stops-it">When something stops it</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

@@ -3,10 +3,10 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { folder, playwright, studio } from './help.mjs'
+import { folder, openBrowser, studio } from './help.mjs'
 
 let browser
-before(async () => { browser = await playwright().chromium.launch() })
+before(async () => { browser = await openBrowser() })
 after(() => browser.close())
 
 const PICTURES = process.env.PICTURES

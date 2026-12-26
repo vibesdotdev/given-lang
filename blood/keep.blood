@@ -15,7 +15,7 @@ priv fn State.everything(s: State) -> Map<str, str> needs { std.sys.Fs } {
     for p in paths { out.insert(p.clone(), std.sys.Fs.read_text("${s.root}/$p") ?? continue) }
     out
 }
-priv fn kept(root: str) -> u64 needs { std.sys.Fs } { let n: u64 = 0; while std.sys.Fs.exists("$root/.given/kept/${n + 1}") ?? false { n += 1 }; n }
+fn kept(root: str) -> u64 needs { std.sys.Fs } { let n: u64 = 0; while std.sys.Fs.exists("$root/.given/kept/${n + 1}") ?? false { n += 1 }; n }
 /// Keeps it as it is, unless the last one is the same. The number it got.
 fn State.keep(s: State) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
     let n = kept(s.root)

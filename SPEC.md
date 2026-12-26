@@ -8,7 +8,7 @@ This is the whole plan. Work that isn't in it isn't done, and code that doesn't 
 
 **Given stands on its own. Everything else that an application comes from is one of three things:**
 
-1. **A configuration**: you said it in your Given, or in your own settings. "Postgres runs in Docker." "Pages are tried with Playwright." "Ask this AI."
+1. **A configuration**: you said it in your Given, or in your own settings. "Postgres runs in Docker." "Pages are tried in Blood Browser." "Ask this AI."
 2. **A plugin**: something ready-made that you can add, such as a theme, a framework set up well, or signing in.
 3. **A decision of the AI**, when you said nothing. You get to see it, and you can say otherwise in your Given.
 
@@ -88,7 +88,8 @@ Each works on a branch and builds there, and git puts it together. Then `given b
 ## 4. Given checks the code against the spec
 
 - The checks come from the spec, and not from the code. Whoever writes the code can't change them, and whoever writes them doesn't see the code.
-- A check has to be able to fail. Each one is first tried on an app that says yes to everything and does nothing. One that passes there doesn't count. That is shown again whenever the check, or what tries it, is different. A tester that goes wrong itself shows nothing.
+- A check has to be able to fail. Each one is first tried on an app that says yes to everything and does nothing. One that passes there doesn't count. That is shown again whenever the check, or what tries it, is different. A tester that goes wrong itself shows nothing. And a check that can't be understood says nothing about the app: it is written again by somebody who has only the spec, and whoever writes the code never hears of it.
+- Checks run side by side on one app, and each makes what it needs. A check that is only right on an app that nobody has used gets one of its own, with nothing saved in it: when a table has four seats, or the first who signs up decides something. Given sees to that, and the tester doesn't have to know.
 - What nobody checks is said: a sentence without a check is in the list of what wasn't checked. So is a check that failed once and was right the second time.
 - Checks stay. When your Given changes, only what it makes wrong is written again, so a colleague can read what is different.
 - The app is really started and used from outside, the way it will be used. So a check doesn't care what something is made with.

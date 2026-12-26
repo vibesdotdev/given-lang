@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/index.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Getting started | Given</title>
+<meta name="description" content="You write what you want in plain words, in ordinary files. An AI builds it, and Given checks that it does what you said. This page gets you from nothing to an app that runs.">
+<link rel="canonical" href="https://given.vibes.dev/docs/">
+<meta property="og:title" content="Getting started">
+<meta property="og:description" content="You write what you want in plain words, in ordinary files. An AI builds it, and Given checks that it does what you said. This page gets you from nothing to an app that runs.">
+<meta property="og:url" content="https://given.vibes.dev/docs/">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Getting started</summary><nav aria-label="Docs"><a href="./" aria-current="page">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Getting started</h1>
+<p>You write what you want in plain words, in ordinary files. An AI builds it, and Given checks that it does what you said. This page gets you from nothing to an app that runs.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul><li>Linux, a Mac with macOS 15 or later, or Windows with <a href="https://gitforwindows.org">Git for Windows</a>.</li>
+<li>An AI that you can use from the command line, such as Claude Code. It may charge you for the questions it gets.</li></ul>
+<h2 id="install-it">Install it</h2>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">curl</span> -fsSL https://given.vibes.dev/install.sh | sh</code></pre></div>
+<p>On Windows, in PowerShell:</p>
+<div class="window"><div class="bar"><b>PowerShell</b></div><pre><code><span class="key">irm</span> https://given.vibes.dev/install.ps1 | iex</code></pre></div>
+<p>Then say which AI to ask. It can be any command that reads a question and writes an answer. With Claude Code:</p>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">given ai</span> <span class="str">'claude -p --tools ""'</span></code></pre></div>
+<h2 id="your-first-app">Your first app</h2>
+<p>Make an empty folder, and in it a file called <code>main.given</code>:</p>
+<div class="window"><div class="bar"><b>main.given</b></div><ol class="given"><li class="h">Dinner</li><li class="gap" aria-hidden="true"></li><li>A page with the guest list for my dinner on <span class="prp">Friday</span>.</li><li>Friends open it, write their name, and are on the list.</li><li>Everybody sees who is coming.</li><li class="gap" aria-hidden="true"></li><li>The table seats <span class="num">four</span>.</li><li><span class="key">When</span> it is full, say <span class="str">"Sorry, the table is full."</span></li></ol></div>
+<p>Then, in that folder:</p>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">given build</span></code></pre></div>
+<p>A small app like this one takes about 15 minutes. On the way, Given can ask you two kinds of things:</p>
+<ul><li><strong>What you mean</strong>, when a sentence isn't clear enough. It shows how it would say it, and you say yes or no.</li>
+<li><strong>If it may run something.</strong> An AI writes the code, and it runs on your computer as you. You see the commands first. If you want it all in a container, say so in your file.</li></ul>
+<p>At the end it says what was checked, what wasn't, and what the AI chose for you.</p>
+<h2 id="use-it-and-change-it">Use it, and change it</h2>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">given run</span>
+<span class="key">given change</span> <span class="str">'the table seats six now, not four'</span></code></pre></div>
+<p>The first one starts your app and says where it is. The second shows which of your lines would change, and builds it again when you say yes. You can also edit <code>main.given</code> yourself, and run <code>given build</code>.</p>
+<h2 id="where-things-are">Where things are</h2>
+<div class="wide"><table><tbody><tr><th scope="row"><code>main.given</code>, and the files it links to</th><td>what you wrote</td></tr>
+<tr><th scope="row"><code>out/</code></th><td>the code. It's an ordinary project</td></tr>
+<tr><th scope="row"><code>checks/</code></th><td>what is checked, and the program that tries it</td></tr>
+<tr><th scope="row"><code>given.spec.json</code></th><td>everything the app has to do, and which of your lines it comes from</td></tr></tbody></table></div>
+<p>Keep all of it in git, with <code>.given/</code>. Given sorts out by itself what doesn't belong there.</p>
+<p class="after">Next: <a href="writing.html">Writing Given files</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#what-you-need">What you need</a><a href="#install-it">Install it</a><a href="#your-first-app">Your first app</a><a href="#use-it-and-change-it">Use it, and change it</a><a href="#where-things-are">Where things are</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

@@ -10,9 +10,11 @@ import { join } from 'node:path'
 export const here = (p) => new URL(p, import.meta.url).pathname
 const require = createRequire(import.meta.url)
 /** Playwright isn't one of our packages: it is big, and whoever tests pages has it already. */
-export function playwright() {
+function playwright() {
   try { return require('playwright') } catch { return createRequire(`${execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim()}/`)('playwright') }
 }
+/** BROWSER=http://127.0.0.1:9222 tries it in a browser that already runs there. */
+export const openBrowser = () => { const { chromium } = playwright(); return process.env.BROWSER ? chromium.connectOverCDP(process.env.BROWSER) : chromium.launch() }
 export const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)) }) })
 const GIVEN = '# Dinner\n\nA page with the guest list for my dinner on Friday.\nFriends write their name in ./guests.given.\nThe button says "Add me".\n'
 

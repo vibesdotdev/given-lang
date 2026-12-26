@@ -2,13 +2,13 @@
 // special words, so in its files the colours are only there to read by: files, texts, numbers, names, and when something holds.
 // The page keeps the colours, so this is only for after a change:
 //   npm i --prefix /tmp/paint shiki && node try/paint.mjs /tmp/paint
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
 const from = createRequire(process.argv[2] + '/package.json')
 const { createCssVariablesTheme, createHighlighter } = await import(pathToFileURL(from.resolve('shiki')))
-const LANGS = { ts: 'typescript', js: 'javascript', json: 'json', svelte: 'svelte', css: 'css', sql: 'sql', py: 'python' }
+const LANGS = { ts: 'typescript', js: 'javascript', json: 'json', svelte: 'svelte', css: 'css', sql: 'sql', py: 'python', toml: 'toml' }
 const theme = createCssVariablesTheme({ name: 'given', variablePrefix: '--c-', fontStyle: false })
 const shiki = await createHighlighter({ themes: [theme], langs: Object.values(LANGS) })
 
@@ -31,18 +31,19 @@ const words = (html) => paint(html, [
   ['prp', /(?<=[a-z,] )[A-Z][\w]+(?: \d+)?/], ['num', NUMBER],
 ])
 const terminal = (html) => paint(html, [
-  ['good', /^Done\..*$/], ['bad', /^\d+ checks are right, and .*$/], ['key', /^given [a-z]+|^[A-Z][^\n]*:$/],
+  ['good', /^Done\..*$/], ['bad', /^\d+ checks are right, and .*$/], ['key', /^given [a-z]+|^(?:claude|codex|gemini) mcp add|^(?:given-studio|curl|npm install|irm|diff)\b|^[A-Z][^\n]*:$/],
   ['str', /"[^"]*"|(?<= )'[^'\n]*'/], ['typ', FILE], ['rem', /^ +- /], ['num', NUMBER],
 ])
 /** A terminal on a slide, in lines, because some of them get marked. */
 const lines = (html) => terminal(html.replace(/<\/?span[^>]*>/g, '')).split('\n').map((l) => `<span class="line">${l}</span>`).join('\n')
 
-for (const name of ['index.html', 'how.html']) {
+const docs = readdirSync(new URL('../site/docs/', import.meta.url)).filter((f) => f.endsWith('.html')).map((f) => 'docs/' + f)
+for (const name of ['index.html', 'how.html', ...docs]) {
 const page = new URL('../site/' + name, import.meta.url)
 let text = readFileSync(page, 'utf8')
 text = text.replace(/(<div class="bar"><b>([^<]*)<\/b>(?:<span>[^<]*<\/span>)?<\/div><pre><code>)([^]*?)(<\/code><\/pre>)/g, (all, a, name, inside, b) => {
   const lang = LANGS[name.split('.').pop()]
-  return a + (lang ? code(inside, lang) : name === 'Terminal' ? terminal(inside) : inside) + b
+  return a + (lang ? code(inside, lang) : ['Terminal', 'PowerShell', 'Claude Code', 'What you see'].includes(name) ? terminal(inside) : inside) + b
 })
 text = text.replace(/<ol class="given">[^]*?<\/ol>|<ul class="words">[^]*?<\/ul>/g, words)
 // On the slides: <pre data-code="py" data-marks="4@6"> marks line 4 from the 6th second on.
