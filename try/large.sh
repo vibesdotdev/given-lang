@@ -13,6 +13,11 @@ export GIVEN_AI="python3 '$big'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settin
 unset GIVEN_PASS || true
 step() { echo "ok: $*"; }
 no() { echo "NOT RIGHT: $*"; tail -40 "$at/said"; exit 1; }
+# What Given leaves behind for an interruption can still write there for a second.
+again() {
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do rm -rf .given checks given.spec.json out 2>/dev/null && return; sleep 0.5; done
+  no "something still writes there after 10 seconds: $(ls -A .given checks given.spec.json out 2>/dev/null)"
+}
 run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
 said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 # Which questions were asked: the kind of each, and what it was about when that is one thing.
@@ -46,14 +51,14 @@ run 0 build --yes; grep -q '"plugins/plain/plain.given:3"' given.spec.json || no
 put 's/in colour/in colour or bold/' plugins/plain/plain.given; run 0 build --yes; grep -q 'colour or bold' given.spec.json || no "a plugin that changed isn't in the spec"
 step "a plugin, which is no piece by itself"
 
-rm -rf .given checks given.spec.json out
+again
 (export BIG_GARBAGE=part,area-1/part/topic-1 BIG_FORGETS=part BIG_CUT=area-2/part/topic-2 BIG_WRONG=area-3/part/topic-3,area-3/part/topic-4,area-7/part/topic-1; run 0 build --yes); said "right, 10 not"; said "all 400 checks say"
 [ "$(grep -c '^fixed' "$TRY_LOG")" -ge 2 ] || no "what went wrong wasn't put right piece by piece"
 step "an answer that is nothing, one that ends in the middle, a forgotten line and wrong code each cost only themselves"
-rm -rf .given checks given.spec.json out
+again
 (export BIG_WRONG=works; run 0 build --yes); said "Putting that right"; said "all 400 checks say"; [ "$(grep -c '^fix' "$TRY_LOG")" -eq 2 ] || no "it asked $(asked)"
 step "when most of it is wrong for one reason, it is asked about once"
-rm -rf .given checks given.spec.json out
+again
 (export BIG_OLD=area-1/part/topic-1,area-1/part/topic-3,area-1/part/topic-4,area-1/part/topic-6; run 0 build --yes); said "396 right, 4 not"; said "all 400 checks say"
 [ "$(grep -c 'Putting that right' "$at/said")" -eq 1 ] || no "checks that are wrong for one reason are put right one by one"
 step "checks that are wrong for one reason are put right together, also when only one of them is named"
