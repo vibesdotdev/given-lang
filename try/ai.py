@@ -9,12 +9,14 @@ asked = sys.stdin.read()
 log = os.environ.get("TRY_LOG")
 def note(what):
     if log:
-        # Two that write at the same moment lose a line on Windows.
-        while os.name == "nt":
-            try: os.close(os.open(log + ".busy", os.O_CREAT | os.O_EXCL)); break
-            except OSError: time.sleep(0.01)
+        # Two that write at the same moment lose a line on Windows. A lock, because that is gone with whoever is killed while having it.
+        if os.name == "nt":
+            import msvcrt
+            turn = open(log + ".busy", "a")
+            while True:
+                try: msvcrt.locking(turn.fileno(), msvcrt.LK_NBLCK, 1); break
+                except OSError: time.sleep(0.01)
         with open(log, "a", newline="\n") as f: f.write(what + "\n")
-        if os.name == "nt": os.remove(log + ".busy")
 LINKED = re.findall(r"^LINKED ([^\n,]+)", asked, re.M)
 seen = [os.path.basename(a) for a in sys.argv[1:] if not a.startswith("-")]
 if LINKED: note(f"linked {','.join(sorted(LINKED))}" + (f" looking at {','.join(seen)}" if seen else " blind" if "You can't see these pictures" in asked else ""))
