@@ -50,6 +50,6 @@ Everything goes through a small server between the app and the page: redirects, 
 | `panel/` | what you see, in Svelte. The same in the browser and in the desktop |
 | `vessel/` | the window in the desktop: [VESSEL.md](VESSEL.md) says how that works |
 
-`npm install` also makes `dist/`, and `node dist/given-studio.js ~/dinner` starts what you made.
+`npm install && npm run build` makes `dist/`, and `node dist/given-studio.js ~/dinner` starts what you made.
 
 `npm test` tries all of it in a real browser, in about 30 seconds. It needs Playwright, which is not installed with it. `test/given.mjs` stands in for Given there, and `test/vibes.mjs` for Vibes and its desktop. `npm run types` checks the types.
