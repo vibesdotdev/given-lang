@@ -28,12 +28,14 @@ kind = "?"
 def note(what, wrote):
     log = os.environ.get("TRY_LOG")
     if not log: return
-    # Two that write at the same moment lose a line on Windows.
-    while os.name == "nt":
-        try: os.close(os.open(log + ".busy", os.O_CREAT | os.O_EXCL)); break
-        except OSError: time.sleep(0.01)
+    # Two that write at the same moment lose a line on Windows. A lock, because that is gone with whoever is killed while having it.
+    if os.name == "nt":
+        import msvcrt
+        turn = open(log + ".busy", "a")
+        while True:
+            try: msvcrt.locking(turn.fileno(), msvcrt.LK_NBLCK, 1); break
+            except OSError: time.sleep(0.01)
     with open(log, "a", newline="\n") as f: f.write(f"{what}\t{len(asked)}\t{wrote}\n")
-    if os.name == "nt": os.remove(log + ".busy")
 def out(what, v):
     s = v if isinstance(v, str) else json.dumps(v)
     note(what, len(s))
