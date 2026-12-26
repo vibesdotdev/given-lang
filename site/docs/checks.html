@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/checks.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>What is checked | Given</title>
+<meta name="description" content="Given says &quot;Done&quot; when the app did everything that the checks say. Here is what that means, and what it doesn't.">
+<link rel="canonical" href="https://given.vibes.dev/docs/checks.html">
+<meta property="og:title" content="What is checked">
+<meta property="og:description" content="Given says &quot;Done&quot; when the app did everything that the checks say. Here is what that means, and what it doesn't.">
+<meta property="og:url" content="https://given.vibes.dev/docs/checks.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>What is checked</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html" aria-current="page">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>What is checked</h1>
+<p>Given says "Done" when the app did everything that the checks say. Here is what that means, and what it doesn't.</p>
+<h2 id="where-the-checks-come-from">Where the checks come from</h2>
+<p>One AI writes the code. Another one writes the checks. It knows what you asked for and never sees the code, so it can't go easy on it. The one that writes the code can't change the checks.</p>
+<p>Each check is a list of steps that somebody could do: open the page, write a name, press the button, look at the list. A small program does them, in the real app, from the outside.</p>
+<h2 id="a-check-has-to-be-able-to-fail">A check has to be able to fail</h2>
+<p>Before any check counts, it is tried on an app that says yes to everything and does nothing. A check that passes there shows nothing, so it is written again or left out.</p>
+<p>A check that nobody can carry out, because a step in it makes no sense, says nothing about your app either. It is written again, and your code is left alone.</p>
+<h2 id="when-one-fails">When one fails</h2>
+<p>The code goes back to the AI with what went wrong, and everything is tried again, until it is all right. When it doesn't get any closer after a few tries, Given stops and shows you what it couldn't get right. It never says "Done" then.</p>
+<p>Every build that came out right is kept, so you can go back to it with <code>given back</code>.</p>
+<h2 id="what-isnt-checked">What isn't checked</h2>
+<p>At the end, Given lists what nobody checked, such as "that the names are still there after the whole computer was restarted". Look through it. It is also in <code>.given/not-checked.txt</code>.</p>
+<p>Checks try cases. They show that your app did the right thing in those, and not that it always will. When something matters a lot, write an example for it. It gets a check of its own.</p>
+<p>We put 12 mistakes into a finished guest list on purpose, one at a time. The checks caught 9. Two of the others changed nothing that a guest could see. The last one was real: when you reloaded the page, your name was sent again. The check for it was there, but the browser that did the checking, Blood Browser 0.1.1, doesn't send a form again on reload, and other browsers do. Until that is fixed there, have such pages tried in another browser, by saying so in your files.</p>
+<p class="after">Next: <a href="your-code.html">Your code</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#where-the-checks-come-from">Where the checks come from</a><a href="#a-check-has-to-be-able-to-fail">A check has to be able to fail</a><a href="#when-one-fails">When one fails</a><a href="#what-isnt-checked">What isn't checked</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

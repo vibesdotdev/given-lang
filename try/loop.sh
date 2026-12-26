@@ -377,6 +377,12 @@ run 0 build --yes; said "Done. The app does what all 4 checks say."; run 0 check
 mv hello.was hello.given; again
 step "a check that needs an app nobody has used gets one"
 
+# A check with a step that nobody understands says nothing about the app, so it is no reason to change the code.
+cp hello.given hello.was; again; echo 'It never mumbles.' >> hello.given
+run 0 build --yes; said "2 checks can't be understood"; said "1 check still can't be understood"; said "Done. The app does what all 3 checks say."; said "(I found no way to write this check"
+mv hello.was hello.given; again
+step "a check that can't be understood is written again, and the code is left alone"
+
 # What the files name is really used, and what only a person can judge can be seen.
 cp main.given main.was; again; echo 'It greets with printf.' >> main.given
 run 0 build --yes; said ".given/looks/hello-friendly.txt  is it friendly"; [ "$(cat .given/looks/hello-friendly.txt)" = "Hello!" ] || no "there is no picture"

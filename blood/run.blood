@@ -22,7 +22,7 @@ fn shell(script: str, cwd: str, vars: Option<Vec<str>>, seconds: u64) -> std.sys
     c
 }
 
-pub struct Ran { ok: bool, said: str }
+pub struct Ran { ok: bool, said: str, stopped: bool }
 /// Runs a command to its end. What it says goes in the file `log`, and its number next to it for as long as it runs, so that
 /// it can be ended when Given is interrupted.
 fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
@@ -34,7 +34,7 @@ fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process 
     try { std.sys.Fs.remove(number)? } catch { std.sys.IoError { .. } => {} }
     let said = "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim()
     if late { said.push("\nThis took more than ${c.timeout_ns / 60000000000} minutes, so it was stopped.") }
-    Ran { ok, said }
+    Ran { ok, said, stopped: false }
 }
 
 /// The tester says a line for each check. So one that says nothing for long hangs, whatever it is made with, and isn't waited for.
@@ -60,7 +60,7 @@ fn Running.ran_talking(r: Running, c: std.sys.Command, log: str, restarts: bool)
     let said = "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim()
     if hangs { said.push("\nIt said nothing for ${silent / 1000} seconds and didn't end, so it was stopped. It has to say a line when it is ready and after each check, and to end by itself, also when something goes wrong.") }
     else if all >= most { said.push("\nThis took more than ${most / 60000} minutes, so it was stopped.") }
-    Ran { ok, said }
+    Ran { ok, said, stopped: hangs || all >= most }
 }
 /// On Windows, whatever the tester starts ends with it. So there it asks this Given to start the app again, and waits.
 const ASK_RESTART: str = r##"rm -f @/restarted; : > @/restart-asked
@@ -381,6 +381,8 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
     }
     let x = r.ran_talking(shell(text(t.v, "run"), folder, .Some(vars), r.at_most(1800 + 10 * checks.len())), "${r.at}/logs/tester", on_windows() && !nothing)?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
+    // What it had written until then says of the rest that it isn't right, and nobody tried that.
+    if x.stopped { fail NoTester { why: "It was stopped before it was done, so its results show nothing. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }
     // A tester that goes wrong shows nothing, neither that something is right nor that a check can fail.

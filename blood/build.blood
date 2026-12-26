@@ -595,6 +595,27 @@ fn State.again(mut s: State, r: Running, wrong: Vec<std.json.Value>) -> Vec<std.
     still
 }
 /// Tries everything, has what is wrong put right, and tries again. What is still wrong in the end.
+/// The results, once every check in them could be understood. One that nobody can do says nothing about the app: it is written again,
+/// by somebody who has only the spec, and whoever writes the code never hears of it.
+fn State.understood(mut s: State, r: Running, v: std.json.Value, mut ai: Ai) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+    let all = list(v, "results")
+    for turn in 0..3 {
+        let lost = all.filter { x => text(x, "unusable") == "true" }
+        if lost.is_empty() { return all }
+        let ids = lost.map { x => text(x, "id") }
+        all.retain { x => !ids.contains(text(x, "id")) }
+        if turn == 2 {
+            tell("  ${counted(ids.len(), "check")} still can't be understood. Leaving ${if ids.len() == 1 { "it" } else { "them" }} out.")
+            for i in ids { s.leave_out(i, "I found no way to write this check so that it can be done") }
+            return all
+        }
+        tell("  ${counted(ids.len(), "check")} can't be understood, which says nothing about the app. Writing ${if ids.len() == 1 { "it" } else { "them" }} again.")
+        s.judge(lost.map { x => (text(x, "id"), "It can't be done, because this step isn't one of the steps as they are described: ${text(x, "step")} ${text(x, "why")}\nWrite it again so that every step in it is exactly as described, and it still shows the same.") }, mut ai)?
+        let new = s.checks.filter { c => ids.contains(text(c, "id")) }
+        if !new.is_empty() { for x in list(s.tried(r, new, false, mut ai)?, "results") { all.push(x.clone()) } }
+    }
+    all
+}
 fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
     let r = r.clone()
     let best: u64 = 1000000
@@ -610,7 +631,7 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
             failed = r.passes()?
             tell("Trying ${counted(s.checks.len(), "check")}.")
             let v = s.tried(r, s.checks, false, mut ai)?
-            let wrong = list(v, "results").filter { x => text(x, "ok") != "true" }
+            let wrong = s.understood(r, v, mut ai)?.filter { x => text(x, "ok") != "true" }
             failed.append_move(s.again(r, wrong))
             if failed.is_empty() {
                 // When a check or the tester changed on the way, it has to be shown once more that they can fail.
@@ -714,6 +735,8 @@ fn State.report(s: State, left: Vec<std.json.Value>) -> u8 needs { std.sys.Env, 
     if !look.is_empty() {
         note("looks", looks, "\nOnly you can say if this is right:\n${std.text.join(look.map { l => "  - ${text(l, "says")}" }, "\n")}${if s.shots.is_empty() { "" } else { "\nHere you can see it:\n${std.text.join(s.shots.map { x => "  ${x.1}  ${x.0}" }, "\n")}" }}")
     }
+    let good = kept(s.root)
+    if !left.is_empty() && good > 0 && !is_theirs(s.root) { tell("\nThe last build that came out right is kept. To have that again: given back $good") }
     tell("\n${if is_theirs(s.root) { "" } else { "The code is in out/. " }}To see the app: given run")
     if left.is_empty() { 0 } else { 1 }
 }

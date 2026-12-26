@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/plugins.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Plugins | Given</title>
+<meta name="description" content="A plugin is Given that somebody else wrote: a theme, a framework set up well, or something that people can do, such as signing in. It says it in plain words, like your own files.">
+<link rel="canonical" href="https://given.vibes.dev/docs/plugins.html">
+<meta property="og:title" content="Plugins">
+<meta property="og:description" content="A plugin is Given that somebody else wrote: a theme, a framework set up well, or something that people can do, such as signing in. It says it in plain words, like your own files.">
+<meta property="og:url" content="https://given.vibes.dev/docs/plugins.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Plugins</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html">Settings</a><a href="plugins.html" aria-current="page">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Plugins</h1>
+<p>A plugin is Given that somebody else wrote: a theme, a framework set up well, or something that people can do, such as signing in. It says it in plain words, like your own files.</p>
+<h2 id="put-one-in">Put one in</h2>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">given add</span> https://github.com/vibesdotdev/given-lang//plugins/sign-in</code></pre></div>
+<p>It asks what it has to know, and your answers become sentences in your <code>main.given</code>:</p>
+<div class="window"><div class="bar"><b>main.given</b></div><ol class="given"><li>People sign in the way <span class="typ">./plugins/sign-in/sign-in.given</span> says.</li><li>- They sign in with a name and a password.</li><li>- Anybody can sign up.</li></ol></div>
+<p>The rest is copied into <code>plugins/</code>, and goes into git with your app.</p>
+<ul><li>What you write yourself counts more than what a plugin says.</li>
+<li>To get the newest version, add it again. You see what would change first.</li>
+<li>To take it out, <code>given remove sign-in</code>.</li></ul>
+<p>Your AI reads what a plugin says, and code from it can get into your app. So add one only from somebody you trust.</p>
+<h2 id="ours">Ours</h2>
+<div class="wide"><table><thead><tr><th scope="col">Plugin</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>sign-in</code></th><td>signing up, in and out</td></tr>
+<tr><th scope="row"><code>calm</code></th><td>a quiet look, in light and dark</td></tr>
+<tr><th scope="row"><code>blood-browser</code></th><td>pages are tried in <a href="https://github.com/context-dot-dev/blood-browser">Blood Browser</a>, a small browser that starts at once</td></tr></tbody></table></div>
+<h2 id="make-one">Make one</h2>
+<p>It's a folder with a Given file, whatever that links to, and a <code>plugin.toml</code>:</p>
+<div class="window"><div class="bar"><b>plugin.toml</b></div><pre><code><span class="line"><span style="color:var(--c-foreground)">says </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "People sign up, sign in and sign out"</span></span>
+<span class="line"><span style="color:var(--c-foreground)">link </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "People sign in the way {} says."</span><span style="color:var(--c-token-comment)">          # the line in main.given; {} is the path</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:var(--c-foreground)">[ask.who]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">question </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "Who can sign up?"</span></span>
+<span class="line"><span style="color:var(--c-foreground)">options </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-foreground)"> [</span><span style="color:var(--c-token-string-expression)">"Anybody can"</span><span style="color:var(--c-token-punctuation)">,</span><span style="color:var(--c-token-string-expression)"> "Only somebody with an invitation can"</span><span style="color:var(--c-foreground)">]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">usual </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "Anybody can"</span></span>
+<span class="line"><span style="color:var(--c-foreground)">sentence </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "{} sign up."</span><span style="color:var(--c-token-comment)">                           # what the answer becomes</span></span></code></pre></div>
+<p>Try it from its folder, with <code>given add ../my-plugin</code>. When it's in a git repository, others can add it with the address of that, then <code>//</code> and the folder in it.</p>
+<p class="after">Next: <a href="publishing.html">Give it to people</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#put-one-in">Put one in</a><a href="#ours">Ours</a><a href="#make-one">Make one</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

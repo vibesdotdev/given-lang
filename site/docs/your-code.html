@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/your-code.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Your code | Given</title>
+<meta name="description" content="A file that you changed is yours. It is checked like the rest, and no AI writes over it. When an AI would have changed it, Given says so. You can look at the difference, and take it:">
+<link rel="canonical" href="https://given.vibes.dev/docs/your-code.html">
+<meta property="og:title" content="Your code">
+<meta property="og:description" content="A file that you changed is yours. It is checked like the rest, and no AI writes over it. When an AI would have changed it, Given says so. You can look at the difference, and take it:">
+<meta property="og:url" content="https://given.vibes.dev/docs/your-code.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Your code</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html" aria-current="page">Your code</a><a href="settings.html">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Your code</h1>
+<p><code>out/</code> is an ordinary project. Read it, change it, and keep it in git, with <code>checks/</code>, <code>given.spec.json</code> and <code>.given/</code>.</p>
+<h2 id="code-that-you-change-by-hand">Code that you change by hand</h2>
+<p>A file that you changed is yours. It is checked like the rest, and no AI writes over it. When an AI would have changed it, Given says so. You can look at the difference, and take it:</p>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">diff</span> <span class="typ">out/server.ts</span> <span class="typ">.given/wanted/server.ts</span>
+<span class="key">given take</span> <span class="typ">out/server.ts</span></code></pre></div>
+<h2 id="working-with-others">Working with others</h2>
+<p>Everybody works on a branch and builds there, and git puts it together. Then run <code>given build</code> once, for what more than one of you touched.</p>
+<p>When two of you changed the same sentence, it names the file and the line, and you choose.</p>
+<h2 id="an-app-that-you-have-already">An app that you have already</h2>
+<p>Run this in its folder:</p>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">given read</span></code></pre></div>
+<p>Your AI reads the code and writes down what the app does, in <code>.given</code> files. First you see which files it would read, and say yes or no. What git ignores is never among them, and what looks like a secret is left out too. If you see another one in the list, say no, and take it out of there first.</p>
+<p>Then <code>given build</code> makes checks from those files, and tries them on a copy of your project. So you find out if they are true. Your code stays where it is, and nobody writes over it. Where a check fails, either the code is wrong or the sentence is. <code>given take</code> takes the AI's change to the code. If the code is right, change the sentence.</p>
+<p>We tried it with <a href="https://github.com/jazzband/Watson">Watson</a>, a time tracker for the terminal with 300 KB of code and explanations. Reading it took 3 minutes, and the first build 31. Its 249 checks found real mistakes.</p>
+<h2 id="safety">Safety</h2>
+<p>The code and the commands are written by an AI, and run on your computer after you said yes. They run as you, so they can reach the files that you can. Of your variables they only see ordinary ones such as <code>PATH</code>, and not your keys.</p>
+<p>To keep them apart from everything else, say in your files that everything runs in a container, or use a computer that is only for this.</p>
+<p class="after">Next: <a href="settings.html">Settings</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#code-that-you-change-by-hand">Code that you change by hand</a><a href="#working-with-others">Working with others</a><a href="#an-app-that-you-have-already">An app that you have already</a><a href="#safety">Safety</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>

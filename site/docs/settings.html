@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en-US">
+<!-- Made by try/docs.mjs from docs/settings.md. Change it there. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Settings | Given</title>
+<meta name="description" content="You need none to begin, besides which AI to ask. There are two files, and both look the same:">
+<link rel="canonical" href="https://given.vibes.dev/docs/settings.html">
+<meta property="og:title" content="Settings">
+<meta property="og:description" content="You need none to begin, besides which AI to ask. There are two files, and both look the same:">
+<meta property="og:url" content="https://given.vibes.dev/docs/settings.html">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="/how.html">How it works</a><a href="/docs/" aria-current="page">Docs</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<div class="docs">
+<details class="menu"><summary>Settings</summary><nav aria-label="Docs"><a href="./">Getting started</a><a href="writing.html">Writing Given files</a><a href="commands.html">The commands</a><a href="checks.html">What is checked</a><a href="your-code.html">Your code</a><a href="settings.html" aria-current="page">Settings</a><a href="plugins.html">Plugins</a><a href="publishing.html">Give it to people</a><a href="studio.html">Given Studio</a><a href="mcp.html">Use it from your AI</a></nav></details>
+<main>
+<h1>Settings</h1>
+<p>You need none to begin, besides which AI to ask. There are two files, and both look the same:</p>
+<div class="wide"><table><thead><tr><th scope="col">File</th><th scope="col">Who it is for</th></tr></thead><tbody><tr><th scope="row"><code>~/.config/given/config.toml</code></th><td>you, for everything you build</td></tr>
+<tr><th scope="row"><code>given.config.toml</code>, next to <code>main.given</code></th><td>everybody who builds this app. Keep it in git</td></tr></tbody></table></div>
+<p>What the app <em>is</em> doesn't go here, and neither does what it's made with. That belongs in your Given files.</p>
+<h2 id="which-ai">Which AI</h2>
+<p>For one, <code>given ai 'the command'</code> is enough. For more than one:</p>
+<div class="window"><div class="bar"><b>config.toml</b></div><pre><code><span class="line"><span style="color:var(--c-foreground)">[ai.main]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">command </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> 'claude -p --tools ""'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:var(--c-foreground)">[ai.other]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">acp </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "some-agent --acp"</span><span style="color:var(--c-token-comment)">     # an agent that speaks the Agent Client Protocol</span></span>
+<span class="line"><span style="color:var(--c-foreground)">at_once </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-constant)"> 4</span><span style="color:var(--c-token-comment)">                  # so many questions at the same time</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:var(--c-token-comment)"># They share the work. When one gives no answer, the other takes over.</span></span>
+<span class="line"><span style="color:var(--c-foreground)">[pool.both]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">use </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-foreground)"> [</span><span style="color:var(--c-token-string-expression)">"main"</span><span style="color:var(--c-token-punctuation)">,</span><span style="color:var(--c-token-string-expression)"> "other"</span><span style="color:var(--c-foreground)">]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:var(--c-foreground)">[roles]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">default </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "main"</span></span>
+<span class="line"><span style="color:var(--c-foreground)">code </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "both"</span></span>
+<span class="line"><span style="color:var(--c-foreground)">checks </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "other"</span></span></code></pre></div>
+<p>The roles are <code>spec</code>, <code>layout</code>, <code>code</code>, <code>checks</code>, <code>tester</code>, <code>fix</code>, <code>change</code> and <code>read</code>. One that you say nothing about goes to <code>default</code>.</p>
+<p>An agent runs on your computer as you. Given gives it no files and no terminal, and says no when it asks to do something. What it does without asking is up to its own settings, so set it to ask first.</p>
+<h2 id="pictures">Pictures</h2>
+<p>An agent over ACP gets pictures if it can take them. For a command, say how:</p>
+<div class="window"><div class="bar"><b>config.toml</b></div><pre><code><span class="line"><span style="color:var(--c-foreground)">[ai.main]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">command </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> 'some-ai --print'</span></span>
+<span class="line"><span style="color:var(--c-foreground)">pictures </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "--image {}"</span></span></code></pre></div>
+<p><code>{}</code> is the path of the picture. When your AI opens files that a question names, <code>pictures = true</code> is enough.</p>
+<h2 id="when-it-asks-you">When it asks you</h2>
+<div class="window"><div class="bar"><b>config.toml</b></div><pre><code><span class="line"><span style="color:var(--c-foreground)">[build]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">ask </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-constant)"> true</span><span style="color:var(--c-token-comment)">                      # ask me what only I can decide, before building</span></span>
+<span class="line"><span style="color:var(--c-foreground)">approve </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-foreground)"> [</span><span style="color:var(--c-token-string-expression)">"spec"</span><span style="color:var(--c-token-punctuation)">,</span><span style="color:var(--c-token-string-expression)"> "layout"</span><span style="color:var(--c-foreground)">]    </span><span style="color:var(--c-token-comment)"># show me these, and wait for my yes</span></span></code></pre></div>
+<h2 id="limits">Limits</h2>
+<div class="window"><div class="bar"><b>config.toml</b></div><pre><code><span class="line"><span style="color:var(--c-foreground)">[build]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">questions </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-constant)"> 200</span><span style="color:var(--c-token-comment)">    # stop before asking more than this</span></span>
+<span class="line"><span style="color:var(--c-foreground)">minutes </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-constant)"> 30</span><span style="color:var(--c-token-comment)">       # stop when it has worked for so long</span></span>
+<span class="line"><span style="color:var(--c-foreground)">spend </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-string-expression)"> "5 USD"</span><span style="color:var(--c-token-comment)">    # stop once your AI says that it used this much</span></span>
+<span class="line"><span style="color:var(--c-foreground)">tries </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-token-constant)"> 8</span><span style="color:var(--c-token-comment)">          # how often to put things right before giving up</span></span></code></pre></div>
+<p>What was answered before the stop is kept, so building again goes on from there. The limit on money only works when your AI says what an answer cost. When it doesn't, Given tells you.</p>
+<h2 id="your-variables">Your variables</h2>
+<p>An app only sees ordinary variables such as <code>PATH</code>. To let it see one of yours, name it in your own settings:</p>
+<div class="window"><div class="bar"><b>config.toml</b></div><pre><code><span class="line"><span style="color:var(--c-foreground)">[build]</span></span>
+<span class="line"><span style="color:var(--c-foreground)">pass </span><span style="color:var(--c-token-keyword)">=</span><span style="color:var(--c-foreground)"> [</span><span style="color:var(--c-token-string-expression)">"MY_TOKEN"</span><span style="color:var(--c-foreground)">]</span></span></code></pre></div>
+<h2 id="somebody-elses-project">Somebody else's project</h2>
+<p>When its settings name a command to run as the AI, you see it first, and say yes or no. A project can't raise your limits, or put another AI in the place of yours.</p>
+<p><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md#what-can-be-set">Everything that can be set</a> is in the plan.</p>
+<p class="after">Next: <a href="plugins.html">Plugins</a></p>
+</main>
+<nav class="here" aria-label="On this page"><p>On this page</p><a href="#which-ai">Which AI</a><a href="#pictures">Pictures</a><a href="#when-it-asks-you">When it asks you</a><a href="#limits">Limits</a><a href="#your-variables">Your variables</a><a href="#somebody-elses-project">Somebody else's project</a></nav>
+</div>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+<script>const m = document.querySelector('.menu'), w = matchMedia('(min-width: 60rem)'), f = () => { m.open = w.matches }; f(); w.addEventListener('change', f)</script>
+</body>
+</html>
