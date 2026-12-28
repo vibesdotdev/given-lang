@@ -1,0 +1,311 @@
+From 319dc627b4910ec884bb66af61c508f92a5f3aeb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:45:34 +0000
+Subject: [PATCH] engine, app: send a form again when its answer is reloaded
+
+A reload of a page that answered a POST asked for it with a GET. The
+history entry now keeps what was sent, and `location.reload()`,
+`history.go(0)` and `Page.reload` send it again. Behind a redirect that
+made a GET of it, a reload stays a GET.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016GbcisMtUeLJuoXySEeYcy
+---
+ pkg/app/cdp_nav.blood                  | 16 +++++++---
+ pkg/engine/web/loader_events.blood     |  2 ++
+ pkg/engine/web/nav_history.blood       |  4 +--
+ pkg/engine/web/page_navigation.blood   |  4 +++
+ pkg/engine/web/win_history.blood       |  4 +--
+ pkg/engine/web/win_journal.blood       | 42 +++++++++++++++++++++++--
+ pkg/engine/web/win_journal_tests.blood | 43 ++++++++++++++++++++++++++
+ tests/cdp/cases-sync.mjs               | 16 ++++++++++
+ 8 files changed, 119 insertions(+), 12 deletions(-)
+
+diff --git a/pkg/app/cdp_nav.blood b/pkg/app/cdp_nav.blood
+index 9070f31..a1f01fa 100644
+--- a/pkg/app/cdp_nav.blood
++++ b/pkg/app/cdp_nav.blood
+@@ -38,9 +38,10 @@ priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: st
+         }
+         c.frames[frame].loading = false
+         c.start_loading(frame)
+-        let req = net.Request { url: target, dest: .Frame, mode: .Navigate, stream: true, referrer: if referrer == "" { c.frames[c.frames[frame].parent].url.clone() } else { base.own(referrer) } }
++        let req = net.Request { url: target.clone(), dest: .Frame, mode: .Navigate, stream: true, referrer: if referrer == "" { c.frames[c.frames[frame].parent].url.clone() } else { base.own(referrer) } }
+         if cmd != 0 && referrer != "" { req.referer_policy = "unsafe-url" }
+-        if c.form is .Some(f) {
++        if c.form.is_none() { c.form = p.host.sends_again(c.frames[frame].doc, target) }
++        if std.mem.take(mut c.form) is .Some(f) {
+             req.method = f.method.clone()
+             req.headers = f.headers.clone()
+             take_body(mut req, f)
+@@ -122,7 +123,8 @@ priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: st
+     // An explicit browser-supplied Referer isn't the old document's
+     // policy. Keep normal policy for page-initiated navigations.
+     if cmd != 0 && referrer != "" { req.referer_policy = "unsafe-url" }
+-    if c.form is .Some(f) {
++    if c.form.is_none() { c.form = p.host.sends_again(p.top, target) }
++    if std.mem.take(mut c.form) is .Some(f) {
+         req.referer_policy = f.referer_policy.clone()
+         req.method = f.method.clone()
+         req.headers = f.headers.clone()
+@@ -228,7 +230,8 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
+     if nav.session != 0 { c.answer(nav.session, nav.cmd, .Ok("{\"frameId\":\"$fid\",\"loaderId\":\"${nav.loader}\"}")) }
+     // Events of this response that wait in the backlog must survive the change of documents.
+     let backlog = std.mem.take(mut p.host.backlog)
+-    let get = c.net.reqs.get_view(nav.req) is .Some(r) && r.req.method == "GET"
++    let asked = if c.net.reqs.get_view(nav.req) is .Some(r) { r.req.clone() } else { net.Request { url: "", method: "" } }
++    let get = asked.method == "GET"
+     replace_document(mut c, mut p, nav.url, nav.loader)
+     c.parkable = get && head.status == 200 && (nav.url.starts_with("https://") || nav.url.starts_with("http://"))
+     p.host.view.phase = .Requested
+@@ -251,6 +254,7 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
+     done.url = nav.url.clone()
+     if waiting { p.host.backlog.retain { e => match e { .Head { id, .. } => id.raw != nav.req, _ => true } } }
+     p.host.on_event(.Head { id: net.ReqId { raw: nav.req }, head: move done })
++    if !asked.method.is_empty() { p.host.answers(p.top, asked) }
+     c.frames[0].url = p.host.doc.url.clone()
+     c.committed(p, 0)
+     // Scripts for new documents run before anything is parsed.
+@@ -561,7 +565,8 @@ priv fn finish_frame_request(mut c: Cdp, mut p: web.Page, id: net.ReqId, respons
+         if std.text.eq_ignore_ascii_case(field[..field.find(";") ?? field.len()].trim(), "attachment") || (mime != "" && web.shape_of(mime).is_none()) {
+             nav_download(mut c, mut p, id.raw, head, head.url)
+         } else {
+-            let from = if c.net.reqs.get_view(id.raw) is .Some(rec) { rec.req.referrer.clone() } else { "" }
++            let asked: Option<net.Request> = if c.net.reqs.get_view(id.raw) is .Some(rec) { .Some(rec.req.clone()) } else { .None }
++            let from = if asked is .Some(req) { req.referrer.clone() } else { "" }
+             c.drop_worlds(mut p, frame)
+             let i = c.frames.len()
+             while i > 1 {
+@@ -572,6 +577,7 @@ priv fn finish_frame_request(mut c: Cdp, mut p: web.Page, id: net.ReqId, respons
+             c.frames[frame].seen = Steps {}
+             c.frames[frame].opens = 0
+             c.frames[frame].doc = p.commit_frame(c.frames[frame].doc, id, from, head.clone(), start_ns)
++            if asked is .Some(req) { p.host.answers(c.frames[frame].doc, req) }
+             p.host.enter(c.frames[frame].doc)
+             p.host.commit_control_navigation(id.raw)
+             p.host.enter(p.top)
+diff --git a/pkg/engine/web/loader_events.blood b/pkg/engine/web/loader_events.blood
+index 2b0cc3c..49ded7b 100644
+--- a/pkg/engine/web/loader_events.blood
++++ b/pkg/engine/web/loader_events.blood
+@@ -165,6 +165,8 @@ priv fn on_head(mut h: Host, id: u64, move head: net.Head) {
+     let doc = h.at
+     let url = h.doc.url.clone()
+     journal_address(mut h, doc, url)
++    // Which method the last request had isn't said here: better a page too few sent again than one too many.
++    if head.redirected { h.answers(doc, net.Request { url: "" }) }
+     let attached = std.text.eq_ignore_ascii_case(header(head, "content-disposition").trim(), "attachment")
+         || lower(header(head, "content-disposition")).starts_with("attachment;")
+     // A policy list falls back to its last understood directive.
+diff --git a/pkg/engine/web/nav_history.blood b/pkg/engine/web/nav_history.blood
+index 29bfeb2..e77a28d 100644
+--- a/pkg/engine/web/nav_history.blood
++++ b/pkg/engine/web/nav_history.blood
+@@ -703,8 +703,8 @@ priv fn commit_ask(mut rt: js.Runtime, ask: NavAsk, taken: bool) fails { js.Thro
+     let from = if !heard { js.UNDEFINED } else if ask.kind is .Traverse { nav_origin(rt) } else { Navigation_current_entry(mut rt) }
+     if !(ask.kind is .Traverse) { journal_scroll(mut rt.host) }
+     match ask.kind {
+-        .Push => history_write(mut rt, ask.url.clone(), ask.classic, false)?
+-        .Replace => history_write(mut rt, ask.url.clone(), ask.classic, true)?
++        .Push => history_write(mut rt, ask.url.clone(), ask.classic, false, ask.hash)?
++        .Replace => history_write(mut rt, ask.url.clone(), ask.classic, true, ask.hash)?
+         .Traverse => {
+             rt.host.doc.url = ask.url.clone()
+             drop_state(mut rt)
+diff --git a/pkg/engine/web/page_navigation.blood b/pkg/engine/web/page_navigation.blood
+index ae153a3..61c09fd 100644
+--- a/pkg/engine/web/page_navigation.blood
++++ b/pkg/engine/web/page_navigation.blood
+@@ -18,6 +18,7 @@ priv fn pending_navigation(mut p: Page) -> bool {
+         // one. A script that keeps reloading still hits MAX_REFRESHES.
+         if p.host.view.refresh is .Some(r) && r.0 <= REFRESH_SECONDS && (r.0 == 0.0 || r.1 != p.host.doc.url) {
+             target = .Some((r.1.clone(), .None))
++            form = p.host.sends_again(p.host.at, r.1)
+         }
+     }
+     let .Some(nav) = target else { return false }
+@@ -49,7 +50,10 @@ priv fn pending_navigation(mut p: Page) -> bool {
+         p.host.doc.url = req.url.clone()
+         p.host.view.referrer = from.clone()
+         req.dest = if frame { .Frame } else { .Document }
++        let sent = req.clone()
+         let _ = p.host.request(move req, .Document)
++        let doc = p.host.at
++        p.host.answers(doc, sent)
+     } else if nav.1 is .Some(body) {
+         p.host.view.phase = .Requested
+         p.host.doc.url = nav.0.clone()
+diff --git a/pkg/engine/web/win_history.blood b/pkg/engine/web/win_history.blood
+index 0ba1b50..361b9c1 100644
+--- a/pkg/engine/web/win_history.blood
++++ b/pkg/engine/web/win_history.blood
+@@ -96,10 +96,10 @@ pub fn Location_hash(rt: js.Runtime, this: Handle) -> str { location_field(rt.ho
+ priv fn doc_location_origin(d: dom.Document) -> str { location_field(d.url, "origin") }
+ pub fn Location_origin(rt: js.Runtime, this: Handle) -> str { location_field(rt.host.doc.url, "origin") }
+ 
+-priv fn history_write(mut rt: js.Runtime, move url: str, data: js.Value, replace: bool) fails { js.Throw } {
++priv fn history_write(mut rt: js.Runtime, move url: str, data: js.Value, replace: bool, hash: bool) fails { js.Throw } {
+     let graph = WireGraph {}
+     if !data.is_null() { let _ = wire_encode(mut rt, mut graph, data, 0)? }
+-    journal_write(mut rt.host, url, if data.is_null() { .None } else { .Some(move graph) }, replace)
++    journal_write(mut rt.host, url, if data.is_null() { .None } else { .Some(move graph) }, replace, hash)
+     rt.host.view.restore = .None
+     drop_state(mut rt)
+     rt.host.platform.realm.nav.state = .Some(rt.root(data))
+diff --git a/pkg/engine/web/win_journal.blood b/pkg/engine/web/win_journal.blood
+index f8446a9..7ac8ea1 100644
+--- a/pkg/engine/web/win_journal.blood
++++ b/pkg/engine/web/win_journal.blood
+@@ -33,6 +33,8 @@ pub struct Showing {
+     /// `navigation.navigate(url, {state})`.
+     kept: Option<WireGraph> = .None
+     scroll: base.Point = base.Point { x: 0.0, y: 0.0 }
++    /// The upload its document answered, for a reload to send again.
++    sent: Option<net.Request> = .None
+     /// Of the document, as last told by `name_page`.
+     title: str = ""
+     /// User-entered state for non-sensitive controls, saved before a document leaves.
+@@ -274,6 +276,7 @@ priv fn journal_arrive(mut h: Host, doc: u32, how: Arrival, from: str, blank: bo
+         let now = e.clone()
+         now.doc = doc
+         now.cached = ""
++        now.sent = .None
+         if e.has_state { let state = e.state.clone(); h.view_at(doc) { v => v.restore = .Some(state.clone()) } }
+         if how is .Traverse { h.view_at(doc) { v => { v.form_restore = form.clone(); v.form_restore_url = e.url.clone() } } }
+         let manual = e.manual
+@@ -312,18 +315,51 @@ priv fn journal_address(mut h: Host, doc: u32, url: str) {
+     put_journal(mut h, doc, move j)
+ }
+ 
+-/// `pushState`, `replaceState` or a fragment in the current document.
+-priv fn journal_write(mut h: Host, url: str, state: Option<WireGraph>, replace: bool) {
++/// `pushState`, `replaceState` or, with `hash`, a fragment in the current document.
++priv fn journal_write(mut h: Host, url: str, state: Option<WireGraph>, replace: bool, hash: bool) {
+     let doc = h.at
+     let context = context_of(h, doc)
+     let e = Showing { context, url: base.own(url), doc, manual: h.view.manual_scroll }
+     if state is .Some(g) { e.has_state = true; e.state = g.clone() }
+     let j = take_journal(mut h, doc)
+-    if j.entry(context, j.at).is_none() { j.first.push(Showing { context, url: h.doc.url.clone(), doc }) }
++    if j.entry(context, j.at) is .Some(old) {
++        // The address that a script makes up is a page to get.
++        if hash { e.sent = old.sent.clone() }
++    } else { j.first.push(Showing { context, url: h.doc.url.clone(), doc }) }
+     if replace { j.set_entry(move e) } else { j.push_entry(move e) }
+     put_journal(mut h, doc, move j)
+ }
+ 
++/// Document `doc` is the answer to `req`. A redirect may have made a GET of it.
++pub fn Host.answers(mut h: Host, doc: u32, req: net.Request) {
++    let context = context_of(h, doc)
++    let j = take_journal(mut h, doc)
++    if j.entry(context, j.at) is .Some(e) && (e.sent.is_some() || req.method != "GET") {
++        let now = e.to_owned()
++        let headers = req.headers.clone()
++        headers.retain({ x => std.text.eq_ignore_ascii_case(x.name, "content-type") })
++        now.sent = if req.method == "GET" { .None } else { .Some(net.Request {
++            url: "", dest: .Document, mode: .Navigate, stream: true, method: req.method.clone(), body: req.body.clone(), blob_upload: req.blob_upload, disk_parts: req.disk_parts.clone(), referer_policy: req.referer_policy.clone()
++            headers: move headers
++        }) }
++        j.set_entry(move now)
++    }
++    put_journal(mut h, doc, move j)
++}
++
++/// What to send to `url` when document `doc` is loaded again: the upload it answered.
++/// Going back to it only gets the page: nobody asked for it to be sent twice. Chrome shows it from its cache.
++pub fn Host.sends_again(h: Host, doc: u32, url: str) -> Option<net.Request> {
++    if !(frame_view(h, doc).arrival is .Reload) { return .None }
++    if h.journals.get_view(h.window_of(doc)) is .Some(j) && j.entry(context_of(h, doc), j.at) is .Some(e) && e.url == url && e.sent is .Some(old) {
++        let req = old.clone()
++        req.url = base.own(url)
++        req.referrer = frame_tree(h, doc).url.clone()
++        return .Some(req)
++    }
++    .None
++}
++
+ /// Every document of window `from` is gone and it goes on as window `to`.
+ priv fn journal_reset(mut h: Host, from: u32, to: u32) {
+     let j = h.journals.remove(from) ?? return
+diff --git a/pkg/engine/web/win_journal_tests.blood b/pkg/engine/web/win_journal_tests.blood
+index 31b268d..4747e74 100644
+--- a/pkg/engine/web/win_journal_tests.blood
++++ b/pkg/engine/web/win_journal_tests.blood
+@@ -85,3 +85,46 @@ test "history: saved form state excludes secret controls" {
+     assert saved[1].ident == "#t" && saved[1].value == "kept"
+     assert saved[2].ident == "#c" && saved[2].checked
+ }
++/// Do `script`, answer the request that comes of it and say what that was.
++priv fn fetched_by(mut p: Page, script: str, redirected: bool = false) -> str {
++    p.host.io.tap.held.clear()
++    p.hops = 0
++    let _ = try p.evaluate("$script; 1")
++    let _ = try p.wait(.Delay(20), 1000)
++    if p.host.io.tap.held.is_empty() { return "nothing" }
++    let (id, req) = p.host.io.tap.held[0].clone()
++    let type = net.Header { name: "content-type", value: "text/html" }
++    p.host.on_event(.Head { id, head: net.Head { status: 200, status_text: "OK", url: req.url.clone(), redirected, headers: [type], protocol: "h2" } })
++    p.host.on_event(.Done { id, bytes: std.bytes.of_str("<p>answer</p>") })
++    let _ = try p.wait(.Load, 1000)
++    let path = strip_fragment(req.url).replace("https://a.test", "")
++    let kind = if req.headers.is_empty() { "" } else { req.headers[0].value.clone() }
++    if req.method == "GET" { "GET $path" } else { "${req.method} $path ${std.text.from_utf8(req.body) ?? "?"} $kind" }
++}
++
++test "history: a reload sends a form again, but not what came by GET" {
++    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
++    defer p.close()
++    let _ = p.set_content("", "https://a.test/")
++    p.wait(.Load, 1000)?
++    p.host.io.tap.mode = .Hold
++    let form = "document.body.innerHTML = '<form method=post action=/order><input name=a value=1></form>'; document.forms[0].submit()"
++    let sent = "POST /order a=1 application/x-www-form-urlencoded"
++    assert fetched_by(mut p, form) == sent
++    assert fetched_by(mut p, "location.reload()") == sent
++    assert fetched_by(mut p, "history.go(0)") == sent
++    assert fetched_by(mut p, "location.hash = 'x'") == "nothing"
++    assert fetched_by(mut p, "location.reload()") == sent
++    // Going to the same address, going back to it and an address that a script made up only get.
++    assert fetched_by(mut p, "location = '/order'") == "GET /order"
++    assert fetched_by(mut p, form) == sent
++    assert fetched_by(mut p, "location = '/next'") == "GET /next"
++    assert fetched_by(mut p, "history.back()") == "GET /order"
++    assert fetched_by(mut p, "location.reload()") == "GET /order"
++    assert fetched_by(mut p, form) == sent
++    assert fetched_by(mut p, "history.pushState(1, '', '/made-up')") == "nothing"
++    assert fetched_by(mut p, "location.reload()") == "GET /made-up"
++    // The usual redirect behind a form, which makes a GET of it.
++    assert fetched_by(mut p, form, true) == sent
++    assert fetched_by(mut p, "location.reload()") == "GET /order"
++}
+diff --git a/tests/cdp/cases-sync.mjs b/tests/cdp/cases-sync.mjs
+index 19fd3de..779912f 100644
+--- a/tests/cdp/cases-sync.mjs
++++ b/tests/cdp/cases-sync.mjs
+@@ -107,6 +107,22 @@ t('an explicit Referer does not leak through a no-referrer document',async({page
+   const request=await observed;
+   eq((await request.allHeaders()).referer,undefined);
+ });
++t('reloading the answer to a form sends it again, but not behind a redirect',async({page,base,server,eq})=>{
++  const asked=async(path,act)=>{const from=server.seen.length;await act();await new Promise(r=>setTimeout(r,300));return server.seen.slice(from).filter(r=>r.path===path).map(r=>[r.method,r.body,r.headers['content-type']].filter(Boolean).join(' '))};
++  const sent='POST a=1 application/x-www-form-urlencoded',submit=(where,to)=>where.setContent(`<form method=post action="${to}"><input name=a value=1></form>`).then(()=>where.evaluate(()=>document.forms[0].submit()));
++  await page.goto(base+'/');
++  eq(await asked('/headers',()=>submit(page,'/headers')),[sent]);
++  eq(await asked('/headers',()=>page.reload()),[sent]);
++  eq(await asked('/headers',()=>page.reload()),[sent]);
++  eq(await asked('/headers',()=>page.evaluate(()=>{location.reload()})),[sent]);
++  eq(await asked('/headers',()=>page.goto(base+'/headers')),['GET']);
++  eq(await asked('/headers',()=>page.reload()),['GET']);
++  eq(await asked('/second',()=>submit(page,'/redirect')),['GET']);
++  eq(await asked('/second',()=>page.reload()),['GET']);
++  await page.goto(base+'/frames');
++  eq(await asked('/headers',()=>submit(page.frames()[1],'/headers')),[sent]);
++  eq(await asked('/headers',()=>page.frames()[1].evaluate(()=>{location.reload()})),[sent]);
++});
+ t('window.stop exists in child frames and releases the parent',async({page,base,eq})=>{
+   await page.route('**/child-stop',r=>r.fulfill({contentType:'text/html',body:'<script>setTimeout(()=>window.stop(),50)</script><link rel="stylesheet" href="/blocked.css">'}));
+   await page.route('**/blocked.css',()=>{});
+-- 
+2.43.0
+

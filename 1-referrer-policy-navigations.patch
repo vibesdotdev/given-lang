@@ -1,0 +1,830 @@
+From 1b015bae795765763b47272e92e426bbd48e3c87 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:26:41 +0000
+Subject: [PATCH] engine, app: go by a page's Referrer-Policy when it opens
+ other pages
+
+It counted for scripts, pictures and styles only. A frame, a link, a form
+or a script that opened a page sent the default policy's `Referer`, and
+`document.referrer` said the same. Both now go by the policy of the page
+that starts the navigation, or by the `referrerpolicy` of the link or
+frame.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016GbcisMtUeLJuoXySEeYcy
+---
+ pkg/app/cdp_commands.blood            |  3 +-
+ pkg/app/cdp_nav.blood                 | 38 ++++++++-------
+ pkg/engine/web/dom_page.blood         | 23 ++++-----
+ pkg/engine/web/event_activation.blood |  7 +--
+ pkg/engine/web/host.blood             |  4 ++
+ pkg/engine/web/html_submit.blood      |  2 +-
+ pkg/engine/web/inspect.blood          |  3 +-
+ pkg/engine/web/loader.blood           | 10 ++--
+ pkg/engine/web/loader_images.blood    |  5 ++
+ pkg/engine/web/loader_scan.blood      |  5 +-
+ pkg/engine/web/page.blood             |  2 +-
+ pkg/engine/web/page_navigation.blood  |  8 ++--
+ pkg/engine/web/referrer_tests.blood   | 69 +++++++++++++++++++++++++--
+ pkg/engine/web/url_legacy.blood       |  1 +
+ pkg/engine/web/user_input.blood       |  4 +-
+ pkg/engine/web/win_history.blood      |  1 +
+ pkg/engine/web/win_popup.blood        | 30 ++++++++----
+ pkg/engine/web/win_script_url.blood   |  5 +-
+ pkg/net/referer.blood                 | 32 +++++++++++++
+ pkg/netio/headers.blood               | 30 ------------
+ tests/cdp/cases-sync.mjs              | 19 ++++++++
+ tests/cdp/server.mjs                  |  6 +++
+ 22 files changed, 212 insertions(+), 95 deletions(-)
+ create mode 100644 pkg/net/referer.blood
+
+diff --git a/pkg/app/cdp_commands.blood b/pkg/app/cdp_commands.blood
+index 3b19bf1..00fe0ba 100644
+--- a/pkg/app/cdp_commands.blood
++++ b/pkg/app/cdp_commands.blood
+@@ -169,13 +169,14 @@ priv fn page_domain(mut c: Cdp, mut p: web.Page, session: u32, id: i64, method:
+             let url = if c.unreached != "" { c.unreached.clone() } else { c.frames[0].url.clone() }
+             let back = c.frames[0].url.clone()
+             let from = p.host.view.referrer.clone()
++            let rule = p.host.view.referrer_rule.clone()
+             if j_has(v, "loaderId") && j_str(v, "loaderId") != c.frames[0].loader { fail cdp_fail("Reload was aborted because the loader changed") }
+             c.net.reload = if j_bool(v, "ignoreCache", false) { .Reload } else { .NoCache }
+             defer { c.net.reload = .Default }
+             p.host.view.arrival = .Reload
+             // A page is reloaded even when its address has a fragment.
+             c.frames[0].url = ""
+-            let _ = navigate(mut c, mut p, 0, url, from, 0, 0)?
++            let _ = navigate(mut c, mut p, 0, url, from, 0, 0, false, rule)?
+             c.frames[0].url = back
+         }
+         "Page.stopLoading" => if c.nav is .Some(n) {
+diff --git a/pkg/app/cdp_nav.blood b/pkg/app/cdp_nav.blood
+index 9070f31..ac25279 100644
+--- a/pkg/app/cdp_nav.blood
++++ b/pkg/app/cdp_nav.blood
+@@ -15,12 +15,14 @@ priv fn same_but_fragment(a: str, b: str) -> bool {
+ }
+ 
+ /// Start going somewhere. The old document stays until the new one's response is here. Gives the
+-/// answer to `Page.navigate` when there is one already.
+-priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: str, session: u32, cmd: i64, force_load: bool = false) -> Option<str> fails { CdpError } {
++/// answer to `Page.navigate` when there is one already. `rule` is the Referrer-Policy of the page at `referrer`.
++priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: str, session: u32, cmd: i64, force_load: bool = false, rule: str = "") -> Option<str> fails { CdpError } {
+     // A client's own navigation adds to the history, whatever a script had begun.
+     if session != 0 { let doc = c.frames[frame].doc; p.host.view_at(doc) { v => v.arrival = .Auto } }
+     let u = std.url.parse(url) catch { std.Malformed { .. } => fail cdp_fail("Cannot navigate to invalid URL") }
+     let target = u.text.clone()
++    // A referrer that a client names isn't the old document's: its policy says nothing about it.
++    let policy = if cmd != 0 && referrer != "" { "unsafe-url" } else { base.own(rule) }
+     // Chrome's own address for it. The front tells clients that the page has crashed.
+     if frame == 0 && cmd != 0 && target is "chrome://crash" | "chrome://crash/" { assert false }
+     let fid = c.frames[frame].id.clone()
+@@ -38,8 +40,9 @@ priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: st
+         }
+         c.frames[frame].loading = false
+         c.start_loading(frame)
+-        let req = net.Request { url: target, dest: .Frame, mode: .Navigate, stream: true, referrer: if referrer == "" { c.frames[c.frames[frame].parent].url.clone() } else { base.own(referrer) } }
+-        if cmd != 0 && referrer != "" { req.referer_policy = "unsafe-url" }
++        let up = c.frames[frame].parent
++        if referrer == "" { p.host.view_at(c.frames[up].doc) { v => policy = v.referer_policy.clone() } }
++        let req = net.Request { url: target, dest: .Frame, mode: .Navigate, stream: true, referrer: if referrer == "" { c.frames[up].url.clone() } else { base.own(referrer) }, referer_policy: policy.clone() }
+         if c.form is .Some(f) {
+             req.method = f.method.clone()
+             req.headers = f.headers.clone()
+@@ -118,12 +121,8 @@ priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: st
+         c.committed(p, 0)
+         return .Some("{\"frameId\":\"$fid\",\"loaderId\":\"$loader\"}")
+     }
+-    let req = net.Request { url: target.clone(), dest: .Document, mode: .Navigate, stream: true, referrer: base.own(referrer), redirect: .Manual }
+-    // An explicit browser-supplied Referer isn't the old document's
+-    // policy. Keep normal policy for page-initiated navigations.
+-    if cmd != 0 && referrer != "" { req.referer_policy = "unsafe-url" }
++    let req = net.Request { url: target.clone(), dest: .Document, mode: .Navigate, stream: true, referrer: base.own(referrer), referer_policy: policy.clone(), redirect: .Manual }
+     if c.form is .Some(f) {
+-        req.referer_policy = f.referer_policy.clone()
+         req.method = f.method.clone()
+         req.headers = f.headers.clone()
+         take_body(mut req, f)
+@@ -131,7 +130,7 @@ priv fn navigate(mut c: Cdp, mut p: web.Page, frame: u32, url: str, referrer: st
+     req.cache = c.net.reload
+     let start_ns = std.perf.now_ns()
+     let id = p.host.start_control_navigation(move req)
+-    c.nav = .Some(Nav { req: id.raw, frame, url: target, referrer: base.own(referrer), loader, session, cmd, start_ns })
++    c.nav = .Some(Nav { req: id.raw, frame, url: target, referrer: base.own(referrer), policy, loader, session, cmd, start_ns })
+     .None
+ }
+ 
+@@ -195,12 +194,12 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
+                 return
+             }
+             p.host.io.send(.Cancel(net.ReqId { raw: nav.req }))
+-            let req = net.Request { url: to.clone(), dest: .Document, mode: .Navigate, stream: true, referrer: nav.referrer.clone(), redirect: .Manual }
++            let req = net.Request { url: to.clone(), dest: .Document, mode: .Navigate, stream: true, referrer: nav.referrer.clone(), referer_policy: nav.policy.clone(), redirect: .Manual }
+             if c.net.reqs.get_view(nav.req) is .Some(previous) {
+                 redirect_upload(mut req, previous.req, head.status)
+             }
+             let id = p.host.start_control_navigation(move req)
+-            c.nav = .Some(Nav { req: id.raw, url: to, hops: nav.hops + 1, frame: 0, referrer: nav.referrer.clone(), loader: nav.loader.clone(), session: nav.session, cmd: nav.cmd, start_ns: nav.start_ns })
++            c.nav = .Some(Nav { req: id.raw, url: to, hops: nav.hops + 1, frame: 0, referrer: nav.referrer.clone(), policy: nav.policy.clone(), loader: nav.loader.clone(), session: nav.session, cmd: nav.cmd, start_ns: nav.start_ns })
+             return
+         }
+         nav_failed(mut c, mut p, "net::ERR_TOO_MANY_REDIRECTS")
+@@ -233,6 +232,7 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
+     c.parkable = get && head.status == 200 && (nav.url.starts_with("https://") || nav.url.starts_with("http://"))
+     p.host.view.phase = .Requested
+     p.host.view.referrer = nav.referrer.clone()
++    p.host.view.referrer_rule = nav.policy.clone()
+     p.host.doc.url = nav.url.clone()
+     p.host.commit_control_navigation(nav.req)
+     p.host.timing_control_navigation(nav.req, net.Request { url: nav.url.clone(), dest: .Document, mode: .Navigate }, nav.start_ns)
+@@ -282,6 +282,8 @@ priv struct Nav {
+     frame: u32
+     url: str
+     referrer: str
++    /// The Referrer-Policy it goes by.
++    policy: str
+     loader: str
+     /// Who gets the answer to `Page.navigate`: session index and command id. Session 0 is nobody.
+     session: u32
+@@ -475,7 +477,7 @@ priv fn page_wishes(mut c: Cdp, mut p: web.Page) {
+             let repeat = url == c.frames[i].url
+             c.form = .Some(req.clone())
+             let from = req.referrer.clone()
+-            let _ = try navigate(mut c, mut p, i.to_u32(), url, from, 0, 0, repeat)
++            let _ = try navigate(mut c, mut p, i.to_u32(), url, from, 0, 0, repeat, req.referer_policy)
+             c.form = .None
+             continue
+         }
+@@ -484,9 +486,9 @@ priv fn page_wishes(mut c: Cdp, mut p: web.Page) {
+             let url = g.1.clone()
+             c.frames[i].go = .None
+             if i == 0 && c.nav is .Some(active) && active.cmd != 0 { continue }
+-            let from = c.frames[i].url.clone()
+-            let repeat = url == from
+-            let _ = try navigate(mut c, mut p, i.to_u32(), url, from, 0, 0, repeat)
++            let (from, rule) = p.host.sender(c.frames[i].doc)
++            let repeat = url == c.frames[i].url
++            let _ = try navigate(mut c, mut p, i.to_u32(), url, from, 0, 0, repeat, rule)
+         }
+     }
+ }
+@@ -561,7 +563,7 @@ priv fn finish_frame_request(mut c: Cdp, mut p: web.Page, id: net.ReqId, respons
+         if std.text.eq_ignore_ascii_case(field[..field.find(";") ?? field.len()].trim(), "attachment") || (mime != "" && web.shape_of(mime).is_none()) {
+             nav_download(mut c, mut p, id.raw, head, head.url)
+         } else {
+-            let from = if c.net.reqs.get_view(id.raw) is .Some(rec) { rec.req.referrer.clone() } else { "" }
++            let (from, rule) = if c.net.reqs.get_view(id.raw) is .Some(rec) { (rec.req.referrer.clone(), rec.req.referer_policy.clone()) } else { ("", "") }
+             c.drop_worlds(mut p, frame)
+             let i = c.frames.len()
+             while i > 1 {
+@@ -571,7 +573,7 @@ priv fn finish_frame_request(mut c: Cdp, mut p: web.Page, id: net.ReqId, respons
+             c.frames[frame].loader = loader
+             c.frames[frame].seen = Steps {}
+             c.frames[frame].opens = 0
+-            c.frames[frame].doc = p.commit_frame(c.frames[frame].doc, id, from, head.clone(), start_ns)
++            c.frames[frame].doc = p.commit_frame(c.frames[frame].doc, id, from, rule, head.clone(), start_ns)
+             p.host.enter(c.frames[frame].doc)
+             p.host.commit_control_navigation(id.raw)
+             p.host.enter(p.top)
+diff --git a/pkg/engine/web/dom_page.blood b/pkg/engine/web/dom_page.blood
+index 11dbba7..399acb8 100644
+--- a/pkg/engine/web/dom_page.blood
++++ b/pkg/engine/web/dom_page.blood
+@@ -160,25 +160,20 @@ pub fn Document_set_dir(mut rt: js.Runtime, this: base.NodeId, v: str) {
+     if e.is_some() { change_attribute(mut rt, e, base.atom.DIR, .Some(base.own(v))) }
+ }
+ 
+-/// Default strict-origin-when-cross-origin. Never expose a password or
+-/// fragment from the initiating URL. Direct visits have no referrer.
+-priv fn document_referrer_text(from: str, to: str) -> str {
++/// What a page at `to` hears of the one that led to it: what the `Referer` of its request said under that page's
++/// policy. Direct visits have no referrer.
++priv fn document_referrer_text(from: str, to: str, rule: str) -> str {
+     if from.is_empty() { return "" }
+     let source = std.url.parse(from) ?? return ""
+-    if source.scheme != "http" && source.scheme != "https" { return "" }
++    // Frames without an address of their own. A blank one hears it all, as in Chrome.
++    if to == "about:blank" { return net.policy_referer("", source, source) }
++    if to == "about:srcdoc" { return net.policy_referer(rule, source, source) }
+     let target = std.url.parse(to) ?? return ""
+-    let inherited = to == "about:blank" || to == "about:srcdoc"
+-    if !inherited && target.scheme != "https" && (source.scheme == "https" || target.scheme != "http") { return "" }
+-    let origin = source.origin()
+-    if inherited || origin == target.origin() {
+-        let s = "$origin${source.path}"
+-        if source.query is .Some(q) { s.push("?"); s.push(q) }
+-        if s.len() <= 4096 { return s }
+-    }
+-    "$origin/"
++    if !(target.scheme is "http" | "https") { return "" }
++    net.policy_referer(rule, source, target)
+ }
+ 
+ pub fn Document_referrer(rt: js.Runtime, this: base.NodeId) -> str {
+     if this != dom.PAGE { return "" }
+-    document_referrer_text(rt.host.view.referrer, rt.host.doc.url)
++    document_referrer_text(rt.host.view.referrer, rt.host.doc.url, rt.host.view.referrer_rule)
+ }
+diff --git a/pkg/engine/web/event_activation.blood b/pkg/engine/web/event_activation.blood
+index 52ecb4f..400912c 100644
+--- a/pkg/engine/web/event_activation.blood
++++ b/pkg/engine/web/event_activation.blood
+@@ -69,7 +69,7 @@ priv fn post_activate(mut rt: js.Runtime, a: Activation, allowed: bool, trusted:
+     if svg_link(rt.host.doc, n) {
+         let link = SVGURIReference_link(rt.host.doc, n)
+         if rt.host.resolve(link) is .Some(url) {
+-            if trusted && opens_tab(rt) && url.starts_with("http") { open_apart(mut rt.host, url, false, "", true); return }
++            if trusted && opens_tab(rt) && url.starts_with("http") { open_apart(mut rt.host, url, "", "", true); return }
+             if !follow_elsewhere(mut rt, n, url) { input_follow(mut rt, url, n, trusted) }
+         }
+         return
+@@ -119,7 +119,7 @@ priv fn post_activate(mut rt: js.Runtime, a: Activation, allowed: bool, trusted:
+                     rt.host.tools.downloads.push((url.clone(), base.own(ha(rt.host.doc, n, "download")), move snapshot))
+                     return
+                 }
+-                if trusted && opens_tab(rt) && url.starts_with("http") { open_apart(mut rt.host, url, false, "", true); return }
++                if trusted && opens_tab(rt) && url.starts_with("http") { open_apart(mut rt.host, url, "", "", true); return }
+                 if follow_elsewhere(mut rt, n, url) { return }
+                 input_follow(mut rt, url, n, trusted)
+             }
+@@ -137,7 +137,7 @@ priv fn middle_click(mut rt: js.Runtime, on: base.NodeId) {
+     let n = on
+     while n.is_some() && !(html_tag(rt.host.doc, n) is "a" | "area" && rt.host.doc.has_attr(n, base.atom.HREF)) { n = rt.host.doc.at(n).parent }
+     if n.is_none() || !rt.host.tools.on { return }
+-    if rt.host.resolve(ha(rt.host.doc, n, "href")) is .Some(url) { if url.starts_with("http") { open_apart(mut rt.host, url, false, "", true) } }
++    if rt.host.resolve(ha(rt.host.doc, n, "href")) is .Some(url) { if url.starts_with("http") { open_apart(mut rt.host, url, "", "", true) } }
+ }
+ 
+ pub fn synthetic_click(mut rt: js.Runtime, n: base.NodeId, trusted: bool) {
+@@ -167,6 +167,7 @@ priv fn input_follow(mut rt: js.Runtime, url: str, source: base.NodeId, user: bo
+         rt.host.events.navigation = .Some((base.own(url), .None))
+         rt.host.view.arrival = .Auto
+         rt.host.view.initiator = rt.host.at
++        rt.host.view.link_rule = link_rule(rt.host.doc, source)
+     }
+ }
+ 
+diff --git a/pkg/engine/web/host.blood b/pkg/engine/web/host.blood
+index aef1a5c..bc123ee 100644
+--- a/pkg/engine/web/host.blood
++++ b/pkg/engine/web/host.blood
+@@ -167,6 +167,8 @@ pub struct View {
+     /// Response of the document: status, headers, final URL. `None` until it came.
+     pub head: Option<net.Head> = .None
+     pub referrer: str = ""
++    /// The policy of the page that led here: how much of `referrer` this one and its server hear.
++    pub referrer_rule: str = ""
+     pub stopped: bool = false
+     pub referer_policy: str = ""
+     /// Index of the document that has this one in a frame, and the frame's element there.
+@@ -198,6 +200,8 @@ pub struct View {
+     csp_told: Vec<CspBreach> = []
+     /// Who sent this document's successor on its way: a blank one has that origin.
+     pub initiator: u32 = NO_SLOT
++    /// What the link that sent it said about the referrer, "" for nothing.
++    link_rule: str = ""
+     /// What the navigation that ends this document does to the history, and whether it's the empty one
+     /// a frame or window begins with.
+     pub arrival: Arrival = .Auto
+diff --git a/pkg/engine/web/html_submit.blood b/pkg/engine/web/html_submit.blood
+index f2b95e5..c1bb653 100644
+--- a/pkg/engine/web/html_submit.blood
++++ b/pkg/engine/web/html_submit.blood
+@@ -217,7 +217,7 @@ priv fn submit_form(mut rt: js.Runtime, form: base.NodeId, button: base.NodeId,
+     if !connected(rt.host.doc, form) { return }
+     let encoding = form_encoding(mut rt.host,form)
+     let .Ok(body) = try submission_body(mut rt, entries, enc, encoding) else { return }
+-    let req = net.Request { url: base.own(action), dest: .Document, mode: .Navigate, stream: true, referrer: rt.host.doc.url.clone(),
++    let req = net.Request { url: base.own(action), dest: .Document, mode: .Navigate, stream: true, referrer: rt.host.doc.url.clone(), referer_policy: rt.host.view.referer_policy.clone(),
+         chain: net.Chain { form_submission: true, secure_context: mixed_client(rt.host).starts_with("https:") } }
+     if method == "post" {
+         req.method = "POST"
+diff --git a/pkg/engine/web/inspect.blood b/pkg/engine/web/inspect.blood
+index 8aa2164..7ec5712 100644
+--- a/pkg/engine/web/inspect.blood
++++ b/pkg/engine/web/inspect.blood
+@@ -283,7 +283,7 @@ pub fn Page.take_refresh(mut p: Page, doc: u32) -> Option<(f64, str)> {
+ 
+ /// A child-frame navigation has committed. Keep the existing request id:
+ /// an attachment or failed request must not destroy the previous document.
+-pub fn Page.commit_frame(mut p: Page, doc: u32, id: net.ReqId, referrer: str, move head: net.Head, start_ns: u64) -> u32 {
++pub fn Page.commit_frame(mut p: Page, doc: u32, id: net.ReqId, referrer: str, rule: str, move head: net.Head, start_ns: u64) -> u32 {
+     if doc == 0 || doc >= p.host.documents() { return doc }
+     let back = p.host.at
+     let gone: Vec<u64> = []
+@@ -300,6 +300,7 @@ pub fn Page.commit_frame(mut p: Page, doc: u32, id: net.ReqId, referrer: str, mo
+     p.host.view.phase = .Requested
+     p.host.doc.url = head.url.clone()
+     p.host.view.referrer = base.own(referrer)
++    p.host.view.referrer_rule = base.own(rule)
+     p.host.timing_control_navigation(id.raw, net.Request { url: head.url.clone(), dest: .Frame, mode: .Navigate }, start_ns)
+     p.host.loads.insert(id.raw, Pending { doc: made, what: .Document })
+     p.host.active += 1
+diff --git a/pkg/engine/web/loader.blood b/pkg/engine/web/loader.blood
+index f932166..b090f31 100644
+--- a/pkg/engine/web/loader.blood
++++ b/pkg/engine/web/loader.blood
+@@ -128,9 +128,8 @@ pub fn Host.request(mut h: Host, move req: net.Request, move what: Load, frame_b
+     // Document URLs may already have been replaced by navigate(); only the
+     // captured inherited state describes the initiating client.
+     if (what is .Document && h.view.secure_context) || (!(what is .Document) && mixed_client(h).starts_with("https:")) { req.chain.secure_context = true }
+-    if req.referer_policy.is_empty() && !(what is .Document) && !h.view.referer_policy.is_empty() {
+-        req.referer_policy = h.view.referer_policy.clone()
+-    }
++    // A page's own request goes by the policy of whoever asked for the page.
++    if req.referer_policy.is_empty() { req.referer_policy = if what is .Document { h.view.referrer_rule.clone() } else { h.view.referer_policy.clone() } }
+     // netio derives CORS and same-origin credentials from the client
+     // URL, not from the document base used to resolve the target. An
+     // inline document's principal is its creator unless sandboxed.
+@@ -181,12 +180,13 @@ pub fn Host.note(mut h: Host, text: str) {
+     if h.notes.len() < 200 { h.notes.push(base.own(text)) }
+ }
+ 
+-/// Start loading `url` into the current document, which must be new.
+-pub fn Host.navigate(mut h: Host, url: str, referrer: str, frame_blob: bool = false) {
++/// Start loading `url` into the current document, which must be new. `rule` is the Referrer-Policy of the page at `referrer`.
++pub fn Host.navigate(mut h: Host, url: str, referrer: str, rule: str, frame_blob: bool = false) {
+     h.clock.start()
+     if h.at == 0 { h.quiet_two_since = now() }
+     h.view.phase = .Requested
+     h.view.referrer = base.own(referrer)
++    h.view.referrer_rule = base.own(rule)
+     h.doc.url = base.own(url)
+     if url == "about:blank" || url.is_empty() {
+         h.set_content("", "about:blank")
+diff --git a/pkg/engine/web/loader_images.blood b/pkg/engine/web/loader_images.blood
+index 11cb6ba..c2fa271 100644
+--- a/pkg/engine/web/loader_images.blood
++++ b/pkg/engine/web/loader_images.blood
+@@ -233,6 +233,11 @@ priv fn referrer_rule(d: dom.Document, n: base.NodeId) -> str {
+     ""
+ }
+ 
++/// What a link says about the referrer, "" for nothing.
++priv fn link_rule(d: dom.Document, n: base.NodeId) -> str {
++    if has_word(lower(ha(d, n, "rel")), "noreferrer") { "no-referrer" } else { referrer_rule(d, n) }
++}
++
+ /// A number for each rule. Two have the same length.
+ priv fn rule_code(rule: str) -> u32 { if rule.is_empty() { 0 } else { rule.len().to_u32() * 256 + rule.byte(0).to_u32() } }
+ 
+diff --git a/pkg/engine/web/loader_scan.blood b/pkg/engine/web/loader_scan.blood
+index aa3442b..b7da2c4 100644
+--- a/pkg/engine/web/loader_scan.blood
++++ b/pkg/engine/web/loader_scan.blood
+@@ -602,6 +602,8 @@ priv fn add_frame(mut h: Host, n: base.NodeId) {
+     // What has no address of its own keeps to the rules of the page that made it.
+     if text is .Some(_) || url.starts_with("data:") || url.starts_with("blob:") { v.csp = h.view.csp.clone() }
+     let referrer = h.doc.url.clone()
++    let rule = referrer_rule(h.doc, n)
++    if rule.is_empty() { rule = h.view.referer_policy.clone() }
+     let fallback = if h.doc.base_url.is_empty() { h.doc.url.clone() } else { h.doc.base_url.clone() }
+     let ix = h.add_document(move v)
+     h.parked[ix].view.context = ix
+@@ -616,6 +618,7 @@ priv fn add_frame(mut h: Host, n: base.NodeId) {
+     h.enter(ix)
+     if text is .Some(t) {
+         h.view.referrer = referrer.clone()
++        h.view.referrer_rule = move rule
+         h.doc.base_url = move fallback
+         h.set_content(t, url)
+         if code is .Some(c) {
+@@ -623,7 +626,7 @@ priv fn add_frame(mut h: Host, n: base.NodeId) {
+             h.view.script_urls.push(c.clone())
+         }
+     } else {
+-        h.navigate(url, referrer, frame_blob)
++        h.navigate(url, referrer, rule, frame_blob)
+     }
+     h.enter(parent)
+ }
+diff --git a/pkg/engine/web/page.blood b/pkg/engine/web/page.blood
+index 595d61f..fea5e37 100644
+--- a/pkg/engine/web/page.blood
++++ b/pkg/engine/web/page.blood
+@@ -181,7 +181,7 @@ pub fn Page.goto_timed(mut p: Page, url: str, timeout_ms: u64) -> Loaded fails {
+     p.hops = 0
+     p.host.view.arrival = .Auto
+     if p.host.view.phase is .Empty { journal_begin(mut p.host, p.host.at, target, .None) } else { restart_window(mut p, target) }
+-    p.host.navigate(target, "")
++    p.host.navigate(target, "", "")
+     p.committed(until)?
+ }
+ 
+diff --git a/pkg/engine/web/page_navigation.blood b/pkg/engine/web/page_navigation.blood
+index ae153a3..54ae7d0 100644
+--- a/pkg/engine/web/page_navigation.blood
++++ b/pkg/engine/web/page_navigation.blood
+@@ -34,7 +34,7 @@ priv fn pending_navigation(mut p: Page) -> bool {
+     let here = p.host.at
+     if !(p.host.view.arrival is .Traverse) { journal_scroll(mut p.host) }
+     let _ = p.may_leave(here)
+-    let from = p.host.doc.url.clone()
++    let (from, rule) = p.host.sender(here)
+     if frame {
+         replace_frame(mut p, if sent { 0 } else { hops + 1 }, nav.0)
+     } else if p.host.window_of(p.host.at) != 0 {
+@@ -47,17 +47,19 @@ priv fn pending_navigation(mut p: Page) -> bool {
+     if move form is .Some(req) {
+         p.host.view.phase = .Requested
+         p.host.doc.url = req.url.clone()
+-        p.host.view.referrer = from.clone()
++        p.host.view.referrer = req.referrer.clone()
++        p.host.view.referrer_rule = req.referer_policy.clone()
+         req.dest = if frame { .Frame } else { .Document }
+         let _ = p.host.request(move req, .Document)
+     } else if nav.1 is .Some(body) {
+         p.host.view.phase = .Requested
+         p.host.doc.url = nav.0.clone()
+         p.host.view.referrer = from.clone()
++        p.host.view.referrer_rule = rule
+         let header = net.Header { name: "Content-Type", value: "application/x-www-form-urlencoded" }
+         let _ = p.host.request(net.Request { url: nav.0.clone(), dest: if frame { .Frame } else { .Document }, mode: .Navigate, method: "POST",
+             headers: [header], body: std.bytes.of_str(body), stream: true, referrer: from }, .Document)
+-    } else { p.host.navigate(nav.0, from) }
++    } else { p.host.navigate(nav.0, from, rule) }
+     true
+ }
+ 
+diff --git a/pkg/engine/web/referrer_tests.blood b/pkg/engine/web/referrer_tests.blood
+index 96fc6bb..68e6bea 100644
+--- a/pkg/engine/web/referrer_tests.blood
++++ b/pkg/engine/web/referrer_tests.blood
+@@ -2,10 +2,10 @@ namespace web
+ 
+ test "referrer is a string and cannot leak a fragment, credentials or cross-origin path" {
+     let source = "https://user:pass@news.example.test/from?x=3#fragment"
+-    assert document_referrer_text(source, "https://news.example.test/other") == "https://news.example.test/from?x=3"
+-    assert document_referrer_text(source, "https://other.example.test/") == "https://news.example.test/"
+-    assert document_referrer_text(source, "http://news.example.test/") == ""
+-    assert document_referrer_text("", "https://news.example.test/") == ""
++    assert document_referrer_text(source, "https://news.example.test/other", "") == "https://news.example.test/from?x=3"
++    assert document_referrer_text(source, "https://other.example.test/", "") == "https://news.example.test/"
++    assert document_referrer_text(source, "http://news.example.test/", "") == ""
++    assert document_referrer_text("", "https://news.example.test/", "") == ""
+     verify_page("", "doc.referrer.indexOf('#')", "-1")?
+ }
+ 
+@@ -29,3 +29,64 @@ test "async rejection reporter reading the referrer does not reject recursively"
+     assert p.evaluate("[count,ref]")? == "[1,-1]"
+     assert p.host.notes.len() == 1
+ }
++
++/// What each letter below stands for.
++priv fn heard(says: str, at: u64) -> str {
++    match says.byte(at) { 'f' => "https://a.test/p?q", 'o' => "https://a.test/", _ => "" }
++}
++
++test "document.referrer goes by the policy of the page that led here" {
++    let from = "https://a.test/p?q#hash"
++    // What a page of the same origin, of another one and one without TLS hear: the full address, the origin or nothing.
++    for (rule, says) in [
++        ("", "fo-"), ("no-referrer", "---"), ("no-referrer-when-downgrade", "ff-"), ("same-origin", "f--"), ("origin", "ooo")
++        ("strict-origin", "oo-"), ("origin-when-cross-origin", "foo"), ("strict-origin-when-cross-origin", "fo-"), ("unsafe-url", "fff")
++    ] {
++        assert document_referrer_text(from, "https://a.test/x", rule) == heard(says, 0)
++        assert document_referrer_text(from, "https://b.test/", rule) == heard(says, 1)
++        assert document_referrer_text(from, "http://b.test/", rule) == heard(says, 2)
++        assert document_referrer_text(from, "about:srcdoc", rule) == heard(says, 0)
++        assert document_referrer_text(from, "about:blank", rule) == heard("f", 0)
++    }
++}
++
++/// Who the last request to `url` said it came from, and by which policy.
++priv fn sent_by(p: Page, url: str) -> str {
++    let found = "nobody"
++    for r in p.host.io.tap.held { if r.1.url == url { found = "${r.1.referrer} ${r.1.referer_policy}" } }
++    found
++}
++priv fn who(p: Page, doc: u32) -> str { let (url, rule) = p.host.sender(doc); "$url $rule" }
++
++test "frames, links, forms and scripts pass on the policy of the page that starts them" {
++    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
++    defer p.close()
++    p.host.view.referer_policy = "no-referrer"
++    p.host.io.tap.mode = .Hold
++    let _ = p.set_content("""
++        <iframe src="https://b.test/frame"></iframe>
++        <iframe src="https://b.test/loose" referrerpolicy="unsafe-url"></iframe>
++        <iframe name="one"></iframe><iframe name="two"></iframe><iframe name="three"></iframe>
++        <a id="link" target="one" href="https://b.test/link">l</a>
++        <form id="form" target="two" method="post" action="https://b.test/form"></form>
++        """, "https://a.test/secret")
++    assert sent_by(p, "https://b.test/frame") == "https://a.test/secret no-referrer"
++    assert sent_by(p, "https://b.test/loose") == "https://a.test/secret unsafe-url"
++    let _ = p.evaluate("link.click(); form.submit(); open('https://b.test/script', 'three'); 1")?
++    let _ = try p.wait(.Delay(25), 1000)
++    for way in ["link", "form", "script"] { assert sent_by(p, "https://b.test/$way") == "https://a.test/secret no-referrer" }
++}
++
++test "a page that is sent elsewhere goes by the policy of its sender" {
++    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
++    defer p.close()
++    let _ = p.set_content("<iframe></iframe>", "https://a.test/secret")
++    p.wait(.Load, 1000)?
++    p.host.view.referer_policy = "origin"
++    p.host.view_at(1) { v => v.referer_policy = "unsafe-url" }
++    assert who(p, 1) == "about:blank unsafe-url"
++    send_to(mut p.host, 1, "https://b.test/")
++    assert who(p, 1) == "https://a.test/secret origin"
++    send_to(mut p.host, 1, "https://b.test/", "no-referrer")
++    assert who(p, 1) == "https://a.test/secret no-referrer"
++}
+diff --git a/pkg/engine/web/url_legacy.blood b/pkg/engine/web/url_legacy.blood
+index 8d9a3d9..4b143f3 100644
+--- a/pkg/engine/web/url_legacy.blood
++++ b/pkg/engine/web/url_legacy.blood
+@@ -214,6 +214,7 @@ priv fn form_to_frame(mut h: Host, old: u32, move req: net.Request) {
+     h.enter(id)
+     h.view.phase = .Requested
+     h.view.referrer = req.referrer.clone()
++    h.view.referrer_rule = req.referer_policy.clone()
+     h.doc.url = req.url.clone()
+     req.dest = .Frame
+     let _ = h.request(move req,.Document)
+diff --git a/pkg/engine/web/user_input.blood b/pkg/engine/web/user_input.blood
+index 9c1e90a..47d03a3 100644
+--- a/pkg/engine/web/user_input.blood
++++ b/pkg/engine/web/user_input.blood
+@@ -563,12 +563,12 @@ pub fn Page.take_navigation(mut p: Page, doc: u32) -> Option<net.Request> {
+     let back = p.host.at
+     p.host.enter(doc)
+     let ix = p.host.view.scripts.realm
+-    let from = p.host.doc.url.clone()
++    let (from, rule) = p.host.sender(doc)
+     p.host.enter(back)
+     if ix == NO_SLOT || ix >= p.runtimes.len_linear() { return .None }
+     let nav = std.mem.replace(mut p.runtimes[ix].host.events.navigation, .None)
+     let .Some(pair) = nav else { return .None }
+-    let req = net.Request { url: pair.0.clone(), dest: .Document, mode: .Navigate, stream: true, referrer: from }
++    let req = net.Request { url: pair.0.clone(), dest: .Document, mode: .Navigate, stream: true, referrer: from, referer_policy: rule }
+     if pair.1 is .Some(post) {
+         req.method = "POST"
+         req.headers.push(net.Header { name: "Content-Type", value: "application/x-www-form-urlencoded" })
+diff --git a/pkg/engine/web/win_history.blood b/pkg/engine/web/win_history.blood
+index 0ba1b50..3d31615 100644
+--- a/pkg/engine/web/win_history.blood
++++ b/pkg/engine/web/win_history.blood
+@@ -142,6 +142,7 @@ priv fn leave_for(mut rt: js.Runtime, move url: str, how: Arrival) {
+     rt.host.view.refresh = .Some((0.0, move url))
+     rt.host.view.arrival = how
+     rt.host.view.initiator = rt.host.at
++    rt.host.view.link_rule = ""
+ }
+ /// `location.reload()` and `history.go(0)`.
+ priv fn reload_document(mut rt: js.Runtime) {
+diff --git a/pkg/engine/web/win_popup.blood b/pkg/engine/web/win_popup.blood
+index 26374d7..a03b7ae 100644
+--- a/pkg/engine/web/win_popup.blood
++++ b/pkg/engine/web/win_popup.blood
+@@ -108,17 +108,27 @@ priv fn decides_itself(h: Host, doc: u32) -> bool {
+     let v: view View = frame_view(h, doc)
+     h.o.scripts && v.scripts.realm != NO_SLOT && !v.sandbox_scripts && !v.retired && !v.blank
+ }
+-priv fn send_to(mut h: Host, doc: u32, url: str) {
++priv fn send_to(mut h: Host, doc: u32, url: str, rule: str = "") {
+     if is_unloading(h, doc) { return }
+     let from = h.at
+     let itself = decides_itself(h, doc)
+     h.view_at(doc) { v =>
+         v.script_urls.clear()
+         v.initiator = from
++        v.link_rule = base.own(rule)
+         if itself { v.script_urls.push(base.own(url)) } else { v.refresh = .Some((0.0, base.own(url))); v.arrival = .Auto }
+     }
+ }
+ 
++/// Who starts the navigation of document `doc`, and the Referrer-Policy for it: the page that sent it elsewhere, or itself.
++pub fn Host.sender(h: Host, doc: u32) -> (str, str) {
++    let v: view View = frame_view(h, doc)
++    let by = v.initiator
++    if by >= h.documents() { by = doc }
++    let rule = if v.link_rule.is_empty() { frame_view(h, by).referer_policy.clone() } else { v.link_rule.clone() }
++    (frame_tree(h, by).url.clone(), rule)
++}
++
+ /// The document in the window or frame called `name`: near ones first. `NO_SLOT` when there is none.
+ priv fn find_window(h: Host, name: str) -> u32 {
+     if name.is_empty() { return NO_SLOT }
+@@ -199,14 +209,14 @@ priv fn read_features(text: str) -> Features {
+ 
+ /// Open a page nobody here can reach. Automation gives it a process of its own.
+ /// With `alone` clients don't hear who opened it either: a person did, with a key held.
+-priv fn open_apart(mut h: Host, url: str, quiet: bool, name: str, alone: bool = false) {
++priv fn open_apart(mut h: Host, url: str, rule: str, name: str, alone: bool = false) {
+     if is_script_url(url) { return }
+-    let referrer = if quiet { "" } else { h.doc.url.clone() }
++    let referrer = if rule == "no-referrer" { "" } else { h.doc.url.clone() }
+     if h.tools.on { h.tools.popups.push(Detached { window: h.window_of(h.at), url: base.own(url), referrer, alone }); return }
+     if h.tops.len() >= MAX_WINDOWS { return }
+     let size = h.view.size
+     let c = open_top(mut h, false, name, size)
+-    if url != "about:blank" { send_to(mut h, c, url) }
++    if url != "about:blank" { send_to(mut h, c, url, rule) }
+ }
+ 
+ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) -> js.Value fails { js.Throw } {
+@@ -216,11 +226,12 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) ->
+         let .Some(u) = rt.host.resolve(url) else { fail dom_error(mut rt, "SyntaxError", "Unable to open a window with invalid URL '$url'.\n") }
+         to = u.clone()
+     }
++    let rule = if f.quiet { "no-referrer" } else { "" }
+     let blank = target.is_empty() || target.ascii_lower_str() == "_blank"
+     if !blank {
+         let doc = find_window(rt.host, target)
+         if doc != NO_SLOT {
+-            if is_script_url(to) { send_script_url(mut rt.host, doc, to) } else if !to.is_empty() { send_to(mut rt.host, doc, to) }
++            if is_script_url(to) { send_script_url(mut rt.host, doc, to) } else if !to.is_empty() { send_to(mut rt.host, doc, to, rule) }
+             if f.apart { return js.NULL }
+             return peer_window(mut rt, doc)?
+         }
+@@ -230,7 +241,7 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) ->
+     // window rather than freezing two windows without a safe independent clock.
+     if rt.host.scheduler.virtual_ns != 0 { rt.host.note("window.open blocked while virtual time is paused"); return js.NULL }
+     let name = if blank { "" } else { base.own(target) }
+-    if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, f.quiet, name); return js.NULL }
++    if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, rule, name); return js.NULL }
+     if rt.host.tops.len() >= MAX_WINDOWS { rt.host.note("window.open blocked: too many windows"); return js.NULL }
+     let page = frame_view(rt.host, frame_top(rt.host, rt.host.at)).size
+     let size = base.Size { w: if f.w > 0.0 { std.f32.clamp(f.w, 100.0, 16384.0) } else { page.w }, h: if f.h > 0.0 { std.f32.clamp(f.h, 100.0, 16384.0) } else { page.h } }
+@@ -253,20 +264,21 @@ priv fn follow_elsewhere(mut rt: js.Runtime, n: base.NodeId, url: str) -> bool {
+     let words = base.own(ha(rt.host.doc, n, "rel"))
+     let rel = words.ascii_lower_str()
+     let quiet = has_word(rel, "noreferrer")
++    let rule = link_rule(rt.host.doc, n)
+     let blank = target.ascii_lower_str() == "_blank"
+     let apart = quiet || has_word(rel, "noopener") || (blank && !has_word(rel, "opener"))
+     if !blank {
+         let doc = find_window(rt.host, target)
+         if doc == rt.host.at { return false }
+-        if doc != NO_SLOT { if is_script_url(url) { send_script_url(mut rt.host, doc, url) } else { send_to(mut rt.host, doc, url) }; return true }
++        if doc != NO_SLOT { if is_script_url(url) { send_script_url(mut rt.host, doc, url) } else { send_to(mut rt.host, doc, url, rule) }; return true }
+     }
+     if rt.host.view.no_popups { rt.host.note("popup blocked: $url"); return true }
+     let name = if blank { "" } else { target }
+-    if apart { open_apart(mut rt.host, url, quiet, name); return true }
++    if apart { open_apart(mut rt.host, url, rule, name); return true }
+     if rt.host.tops.len() >= MAX_WINDOWS || !rt.host.o.scripts { return true }
+     let size = frame_view(rt.host, frame_top(rt.host, rt.host.at)).size
+     let context = open_top(mut rt.host, true, name, size)
+-    if is_script_url(url) { send_script_url(mut rt.host, context, url) } else if url != "about:blank" { send_to(mut rt.host, context, url) }
++    if is_script_url(url) { send_script_url(mut rt.host, context, url) } else if url != "about:blank" { send_to(mut rt.host, context, url, rule) }
+     true
+ }
+ 
+diff --git a/pkg/engine/web/win_script_url.blood b/pkg/engine/web/win_script_url.blood
+index 9abdc31..eac7fb2 100644
+--- a/pkg/engine/web/win_script_url.blood
++++ b/pkg/engine/web/win_script_url.blood
+@@ -45,12 +45,13 @@ priv fn script_url(mut rt: js.Runtime, url: str) fails { js.Throw } {
+ /// Another window sent this one to `url`: `send_to`.
+ priv fn sent_here(mut rt: js.Runtime, url: str) {
+     if rt.host.view.retired || is_unloading(rt.host, rt.host.at) { return }
+-    let from = rt.host.view.initiator
++    let from = std.mem.replace(mut rt.host.view.initiator, NO_SLOT)
++    let rule = std.mem.take(mut rt.host.view.link_rule)
+     let old = rt.host.doc.url.clone()
+     let same = fragment_only(old, url)
+     let kind: NavigationType = if old == url || !rt.host.view.load_over { .Replace } else { .Push }
+     // A page doesn't hear where strangers send it.
+     let known = same || from >= rt.host.documents() || frame_access(rt.host, from, rt.host.at)
+     let go = !known || (navigate_turn(mut rt, NavAsk { kind, url: base.own(url), same, hash: same }) catch { js.Throw { v } => { report_event_error(mut rt, v); false } })
+-    if go && !same { leave_for(mut rt, base.own(url), .Auto); rt.host.view.initiator = from }
++    if go && !same { leave_for(mut rt, base.own(url), .Auto); rt.host.view.initiator = from; rt.host.view.link_rule = rule }
+ }
+diff --git a/pkg/net/referer.blood b/pkg/net/referer.blood
+new file mode 100644
+index 0000000..7ece7d6
+--- /dev/null
++++ b/pkg/net/referer.blood
+@@ -0,0 +1,32 @@
++namespace net
++
++/// `Referer` under `strict-origin-when-cross-origin`, the default policy. "" for none.
++pub fn referer_for(page: std.url.Url, url: std.url.Url) -> str {
++    if page.scheme != "http" && page.scheme != "https" { return "" }
++    if page.scheme == "https" && url.scheme != "https" && url.scheme != "wss" { return "" }
++    if page.origin() == url.origin() || (page.host == url.host && page.port == url.port && (url.scheme == "wss" || url.scheme == "ws")) {
++        let s = "${page.scheme}://${page.host}"
++        if page.port is .Some(p) { s.push(":$p") }
++        s.push(page.path)
++        if page.query is .Some(q) { s.push("?"); s.push(q) }
++        // Past this length only the origin is sent.
++        if s.len() <= 4096 { return s }
++    }
++    "${page.origin()}/"
++}
++
++/// What a page at `page` says of itself when it asks for `target`: for the `Referer` header and for `document.referrer`.
++pub fn policy_referer(policy: str, page: std.url.Url, target: std.url.Url) -> str {
++    if page.scheme != "http" && page.scheme != "https" { return "" }
++    let downgrade = page.scheme == "https" && target.scheme != "https"
++    match policy {
++        "no-referrer" => ""
++        "origin" => "${page.origin()}/"
++        "strict-origin" => if downgrade { "" } else { "${page.origin()}/" }
++        "same-origin" => if page.origin() == target.origin() { referer_for(page,page) } else { "" }
++        "origin-when-cross-origin" => if page.origin() == target.origin() { referer_for(page,page) } else { "${page.origin()}/" }
++        "no-referrer-when-downgrade" => if downgrade { "" } else { referer_for(page,page) }
++        "unsafe-url" => referer_for(page,page)
++        _ => referer_for(page,target)
++    }
++}
+diff --git a/pkg/netio/headers.blood b/pkg/netio/headers.blood
+index 00bad9b..2a85134 100644
+--- a/pkg/netio/headers.blood
++++ b/pkg/netio/headers.blood
+@@ -64,21 +64,6 @@ priv fn priority_for(d: net.Dest) -> str {
+     }
+ }
+ 
+-/// `Referer` under `strict-origin-when-cross-origin`, the default policy. "" for none.
+-pub fn referer_for(page: std.url.Url, url: std.url.Url) -> str {
+-    if page.scheme != "http" && page.scheme != "https" { return "" }
+-    if page.scheme == "https" && url.scheme != "https" && url.scheme != "wss" { return "" }
+-    if site_rel(page, url) == .Same || (page.host == url.host && page.port == url.port && (url.scheme == "wss" || url.scheme == "ws")) {
+-        let s = "${page.scheme}://${page.host}"
+-        if page.port is .Some(p) { s.push(":$p") }
+-        s.push(page.path)
+-        if page.query is .Some(q) { s.push("?"); s.push(q) }
+-        // Past this length only the origin is sent.
+-        if s.len() <= 4096 { return s }
+-    }
+-    "${origin_of(page)}/"
+-}
+-
+ priv fn has_header(h: Vec<net.Header>, name: str) -> bool {
+     for i in 0..h.len() { if std.text.eq_ignore_ascii_case(h[i].name, name) { return true } }
+     false
+@@ -213,21 +198,6 @@ priv fn request_referer(req: Request, client: std.url.Url, target: std.url.Url)
+     policy_referer(req.referer_policy,client,target)
+ }
+ 
+-priv fn policy_referer(policy: str, page: std.url.Url, target: std.url.Url) -> str {
+-    if page.scheme != "http" && page.scheme != "https" { return "" }
+-    let downgrade = page.scheme == "https" && target.scheme != "https"
+-    match policy {
+-        "no-referrer" => ""
+-        "origin" => "${origin_of(page)}/"
+-        "strict-origin" => if downgrade { "" } else { "${origin_of(page)}/" }
+-        "same-origin" => if site_rel(page,target) == .Same { referer_for(page,page) } else { "" }
+-        "origin-when-cross-origin" => if site_rel(page,target) == .Same { referer_for(page,page) } else { "${origin_of(page)}/" }
+-        "no-referrer-when-downgrade" => if downgrade { "" } else { referer_for(page,page) }
+-        "unsafe-url" => referer_for(page,page)
+-        _ => referer_for(page,target)
+-    }
+-}
+-
+ /// Only the HTTP/1 serializer needs original casing. Values supplied by
+ /// fetch are ByteStrings, not UTF-8. Never apply this to user agent headers
+ /// after a redirect has stripped the corresponding caller field.
+diff --git a/tests/cdp/cases-sync.mjs b/tests/cdp/cases-sync.mjs
+index 19fd3de..24107a0 100644
+--- a/tests/cdp/cases-sync.mjs
++++ b/tests/cdp/cases-sync.mjs
+@@ -107,6 +107,25 @@ t('an explicit Referer does not leak through a no-referrer document',async({page
+   const request=await observed;
+   eq((await request.allHeaders()).referer,undefined);
+ });
++t('Referrer-Policy counts for the pages a page opens',async({page,base,other,server,eq})=>{
++  // What a page of another origin hears of the one that opened it, in the header and in document.referrer.
++  const full=u=>u, origin=()=>base+'/', none=()=>'';
++  for(const [rule,says] of [['no-referrer',none],['same-origin',none],['strict-origin',origin],['unsafe-url',full],['',origin]]){
++    const from=`${base}/opener?${rule}`;
++    const heard=async(way,frame)=>{
++      const sent=server.seen.find(r=>r.query===`?${rule}-${way}`);
++      eq([way,rule,sent?.headers.referer??'',await frame.evaluate(()=>document.referrer)],[way,rule,says(from),says(from)]);
++    };
++    for(const way of ['link','form','script']){
++      await page.goto(from);
++      if(way==='link') await heard('frame',page.frames()[1]);
++      const to=`${other}/submit?${rule}-${way}`;
++      if(way==='script') await page.evaluate(u=>{location.href=u},to); else await page.click('#'+way);
++      await page.waitForURL(to);
++      await heard(way,page.mainFrame());
++    }
++  }
++});
+ t('window.stop exists in child frames and releases the parent',async({page,base,eq})=>{
+   await page.route('**/child-stop',r=>r.fulfill({contentType:'text/html',body:'<script>setTimeout(()=>window.stop(),50)</script><link rel="stylesheet" href="/blocked.css">'}));
+   await page.route('**/blocked.css',()=>{});
+diff --git a/tests/cdp/server.mjs b/tests/cdp/server.mjs
+index 2d70a5b..3bd1395 100644
+--- a/tests/cdp/server.mjs
++++ b/tests/cdp/server.mjs
+@@ -119,6 +119,12 @@ export async function serve() {
+       case '/worker.js': return send(200, 'js', 'onmessage=e=>postMessage("worker says "+e.data*2)');
+       case '/mod.js': return send(200, 'js', 'export const twice=x=>x*2');
+       case '/cross': return send(200, 'html', page('Cross', `<p>outer</p><iframe id="far" src="http://localhost:${req.socket.localPort}/frame-a"></iframe>`));
++      case '/opener': {
++        // The query is its Referrer-Policy.
++        const rule = u.search.slice(1), to = `http://localhost:${req.socket.localPort}/submit?${rule}-`;
++        const body = `<iframe src="${to}frame"></iframe><a id="link" href="${to}link">link</a><form method="post" action="${to}form"><button id="form">form</button></form>`;
++        return send(200, 'html', page('Opener', body), rule ? { 'referrer-policy': rule } : {});
++      }
+       case '/hang': return;
+       case '/drop': return void req.socket.destroy();
+       case '/submit': return send(200, 'html', page('Submitted', `<pre id="q">${u.search.replace(/&/g, '&amp;')}</pre>`));
+-- 
+2.43.0
+

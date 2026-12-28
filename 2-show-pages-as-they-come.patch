@@ -1,0 +1,75 @@
+From 2c837a0eb9a6196d74dece789d2916fe9e3978e8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:01:30 +0000
+Subject: [PATCH] html: show a page that comes in parts as soon as its head is
+ over
+
+Without a charset in the header the parser waited for 1024 bytes or the
+end. Now it starts once the head is over, as Chrome does: nothing behind
+it would name an encoding.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016GbcisMtUeLJuoXySEeYcy
+---
+ pkg/html/encoding_tests.blood | 21 +++++++++++++++++++++
+ pkg/html/source.blood         |  5 +++--
+ 2 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/pkg/html/encoding_tests.blood b/pkg/html/encoding_tests.blood
+index ded9a82..e2439d5 100644
+--- a/pkg/html/encoding_tests.blood
++++ b/pkg/html/encoding_tests.blood
+@@ -32,6 +32,27 @@ test "stateful late charset changes must replay even ASCII prefixes" {
+     assert d.encoding == "ISO-2022-JP"
+ }
+ 
++/// The text of a page of which `first` has come, and its encoding when `rest` is there too.
++priv fn in_parts(first: str, rest: str) -> str {
++    let p = Parser.new(Options {})
++    let doc = dom.Document.new()
++    p.feed(mut doc, first)
++    let _ = p.run(mut doc)
++    let early = doc.text_content(doc.root)
++    p.feed(mut doc, rest)
++    p.finish()
++    while !(p.run(mut doc) is .Done) {}
++    "$early|${doc.text_content(doc.root)}|${doc.encoding}"
++}
++
++test "a page that names no encoding shows its first part before the rest is there" {
++    assert in_parts("<!doctype html><title>t</title><p>First</p>", "<p>Last</p>") == "tFirst|tFirstLast|windows-1252"
++    assert in_parts("<meta charset=utf-8><title>t</title><p>First</p>", "<p>é</p>") == "tFirst|tFirsté|UTF-8"
++    // The head may still name one. Behind it a `<meta>` counts as long as all was ASCII.
++    assert in_parts("<!doctype html><title>t</title>", "<meta charset=utf-8><p>é</p>") == "|té|UTF-8"
++    assert in_parts("<title>t</title><p>First</p>", "<meta charset=utf-8><p>é</p>") == "tFirst|tFirsté|UTF-8"
++}
++
+ /// `\u{e6}` is the letter that the byte 0xBF stands for in ISO-8859-2 as `ż`.
+ test "a late meta in a long head counts for the title before it, and one behind the head doesn't" {
+     let pad: str = ""
+diff --git a/pkg/html/source.blood b/pkg/html/source.blood
+index c8ab74f..4e8a724 100644
+--- a/pkg/html/source.blood
++++ b/pkg/html/source.blood
+@@ -1,7 +1,7 @@
+ /// From a page's bytes to text: finding the encoding, and decoding while the parser goes on.
+ namespace html
+ 
+-/// How many bytes to wait for before guessing without a `charset` in the header.
++/// How many bytes to wait for before guessing without a `charset` in the header, while the head goes on.
+ const SNIFF_BYTES: u64 = 1024
+ /// A longer head is looked through to its end, but no further than this.
+ const HEAD_BYTES: u64 = 524288
+@@ -72,7 +72,8 @@ fn Source.take(mut s: Source, mut out: str, ended: bool) -> bool {
+             s.raw.push_bytes(raw.view_of()[m.1..])
+         } else {
+             let known = find_encoding(s.label)
+-            let enough = known.is_some() || ended || raw.len() >= SNIFF_BYTES
++            // A page that comes in parts is read from where its head is over: nothing there would name an encoding, as in Chrome.
++            let enough = known.is_some() || ended || raw.len() >= SNIFF_BYTES || !(head_scan(raw) is .More)
+             let upto = std.num.min(raw.len(), SNIFF_BYTES)
+             let found: Option<u64> = if enough && known.is_none() { prescan(raw.view_of()[0..upto]) } else { .None }
+             if enough && known.is_none() && found.is_none() && raw.len() > SNIFF_BYTES {
+-- 
+2.43.0
+
