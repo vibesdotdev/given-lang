@@ -1,4 +1,4 @@
-From 1b015bae795765763b47272e92e426bbd48e3c87 Mon Sep 17 00:00:00 2001
+From d247fbf9200bb10554c5123886ced251203400c9 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 09:26:41 +0000
 Subject: [PATCH] engine, app: go by a page's Referrer-Policy when it opens
@@ -447,7 +447,7 @@ index ae153a3..54ae7d0 100644
  }
  
 diff --git a/pkg/engine/web/referrer_tests.blood b/pkg/engine/web/referrer_tests.blood
-index 96fc6bb..68e6bea 100644
+index 96fc6bb..68eb277 100644
 --- a/pkg/engine/web/referrer_tests.blood
 +++ b/pkg/engine/web/referrer_tests.blood
 @@ -2,10 +2,10 @@ namespace web
@@ -471,7 +471,7 @@ index 96fc6bb..68e6bea 100644
  }
 +
 +/// What each letter below stands for.
-+priv fn heard(says: str, at: u64) -> str {
++priv fn referrer_heard(says: str, at: u64) -> str {
 +    match says.byte(at) { 'f' => "https://a.test/p?q", 'o' => "https://a.test/", _ => "" }
 +}
 +
@@ -482,11 +482,11 @@ index 96fc6bb..68e6bea 100644
 +        ("", "fo-"), ("no-referrer", "---"), ("no-referrer-when-downgrade", "ff-"), ("same-origin", "f--"), ("origin", "ooo")
 +        ("strict-origin", "oo-"), ("origin-when-cross-origin", "foo"), ("strict-origin-when-cross-origin", "fo-"), ("unsafe-url", "fff")
 +    ] {
-+        assert document_referrer_text(from, "https://a.test/x", rule) == heard(says, 0)
-+        assert document_referrer_text(from, "https://b.test/", rule) == heard(says, 1)
-+        assert document_referrer_text(from, "http://b.test/", rule) == heard(says, 2)
-+        assert document_referrer_text(from, "about:srcdoc", rule) == heard(says, 0)
-+        assert document_referrer_text(from, "about:blank", rule) == heard("f", 0)
++        assert document_referrer_text(from, "https://a.test/x", rule) == referrer_heard(says, 0)
++        assert document_referrer_text(from, "https://b.test/", rule) == referrer_heard(says, 1)
++        assert document_referrer_text(from, "http://b.test/", rule) == referrer_heard(says, 2)
++        assert document_referrer_text(from, "about:srcdoc", rule) == referrer_heard(says, 0)
++        assert document_referrer_text(from, "about:blank", rule) == referrer_heard("f", 0)
 +    }
 +}
 +

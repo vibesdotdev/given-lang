@@ -6,7 +6,7 @@ Not in here: `<meta name=referrer>`, and a policy on the redirect answer itself.
 
 There are new engine tests, and a new case in `tests/cdp/cases-sync.mjs` that Chrome passes and release 0.1.1 fails.
 
-Built as a release on Linux x64 from main at 4d93131, together with two other changes that come as pull requests of their own. The smoke test (49), the CDP suite (361) and the engine tests next to the changes pass.
+Built as a release on Linux x64 from main at b5e5c00, together with two other changes that come as pull requests of their own. The smoke test (51), the CDP suite (394) and the engine tests next to the changes pass.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

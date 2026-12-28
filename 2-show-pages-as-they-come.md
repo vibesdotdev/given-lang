@@ -6,7 +6,7 @@ For a page of `text/html` whose second part comes after 1.5 s, the first part no
 
 The new test in `pkg/html/encoding_tests.blood` fails without the change.
 
-Built as a release on Linux x64 from main at 4d93131, together with two other changes that come as pull requests of their own. The smoke test (49), the CDP suite (361) and the engine tests next to the changes pass.
+Built as a release on Linux x64 from main at b5e5c00, together with two other changes that come as pull requests of their own. The smoke test (51), the CDP suite (394) and the engine tests next to the changes pass.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

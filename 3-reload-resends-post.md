@@ -9,7 +9,7 @@ Where it differs from Chromium:
 
 There is a new engine test, and a new case in `tests/cdp/cases-sync.mjs` that Chrome passes and release 0.1.1 fails. This touches the same lines of `pkg/app/cdp_nav.blood` as the pull request about `Referrer-Policy`; I will rebase whichever goes second.
 
-Built as a release on Linux x64 from main at 4d93131, together with two other changes that come as pull requests of their own. The smoke test (49), the CDP suite (361) and the engine tests next to the changes pass.
+Built as a release on Linux x64 from main at b5e5c00, together with two other changes that come as pull requests of their own. The smoke test (51), the CDP suite (394) and the engine tests next to the changes pass.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
