@@ -1,0 +1,53 @@
+Script started on 2026-12-29 10:14:58+00:00 [COMMAND="cd shop-go && stty cols 100 rows 40 && given build --yes" <not executed on terminal>]
+This takes about 1 to 12 questions to your AI, and 4 to 30 minutes, going by what was built here before.
+Reading 5 files.
+  still at it, 1 minute so far
+You didn't say this, so I chose:
+  - Bookings made with the earlier server are kept: the one in Go goes on with the same file
+  - The Svelte pages are built with Node and npm. The finished server runs without them
+Laying out the project.
+  still at it, 1 minute so far
+  still at it, 2 minutes so far
+  still at it, 3 minutes so far
+How it is made, I chose:
+  - When the app is started here, Kim's password is a made-up one instead of "scissors". With "npm run dev" it is "scissors"
+  - "npm run dev" and "npm run start" take their settings from environment variables only, no longer from the file .env
+Writing 3 pieces at the same time: booking-page, kims-day, bookings.
+Writing what to check, from what you said. Whoever does that never sees the code.
+From here it is about 8 to 12 questions to your AI, and 3 to 20 minutes.
+  1/8  the checks of bookings
+  2/8  the checks of built-with
+  3/8  the checks of main
+  4/8  the checks of booking-page
+  5/8  the checks of kims-day
+  6/8  kims-day
+  7/8  booking-page
+  8/8  bookings
+To start and check the app, this runs on your computer, as you, and so does the code in out/ and checks/:
+  go mod download
+  { grep -q '^module kimsbarbershop$' go.mod && grep -q 'go build' package.json && grep -q '^package main$' main.go && grep -q 'kimsbarbershop/internal/bookings' main.go && grep -q 'kimsbarbershop/internal/kim' main.go && grep -q '^package bookings$' internal/bookings/bookings.go && grep -q '^package kim$' internal/kim/kim.go; } || { echo 'The server is not written in Go, or package.json does not build it from main.go.'; exit 1; }
+  { grep -q 'modernc.org/sqlite' go.mod && grep -q 'modernc.org/sqlite' internal/bookings/db.go && grep -q 'CREATE TABLE IF NOT EXISTS bookings' internal/bookings/db.go && grep -q 'INSERT INTO bookings' internal/bookings/bookings.go; } || { echo 'The bookings are not saved in the SQLite database of internal/bookings/db.go.'; exit 1; }
+Trying 3 new checks on an app that does nothing. They all have to fail there.
+Starting the app.
+Trying 116 checks.
+
+Done. The app does what all 119 checks say.
+
+Not checked, because I can't try it:
+  - That the server listens on the port in PORT, and on 4000 when PORT is not set, can't be tried, because the steps can't start the app with other settings.  (main.given:8, built-with.given:6)
+  - That the server refuses to start without KIM_PASSWORD outside development, and says that it is missing, can't be tried, because the steps can't start the app with other settings.  (kims-day.given:6)
+  - That an unexpected failure under /api/ gives 500 with "Something went wrong. Please try again." can't be tried, because nothing from outside makes the server fail on purpose.  (main.given:7)
+  - That the pages are marked as English and have the viewport setting that real phones need can't be seen with these steps, which only make the browser window narrow.  (booking-page.given:11)
+  - That the picked day looks different from the other days: the steps can't compare the looks of two buttons, and the spec doesn't say what the difference is. Only aria-pressed is tried.  (booking-page.given:5)
+  - That the button of a taken time is grey: the spec doesn't say which part of the button has the grey, so no exact colour can be tried. Only that it is disabled is tried.  (booking-page.given:6)
+  and 17 more, in .given/not-checked.txt
+
+Only you can say if this is right:
+  - The booking page looks warm and a little old-fashioned, and the red accent makes you think of a barber's pole.
+Here you can see it:
+  .given/looks/booking-page-booking-page-in-use.png  Does the booking page look warm and a little old-fashioned, and does the red accent make you think of a barber's pole?
+
+The code is in out/. To see the app: given run
+10 questions to the AI, in 9 min 45 s. The longest answer was about the layout of the project, with 3 min 26 s. The guess was 1 to 12 questions to your AI, and 4 to 30 minutes.
+
+Script done on 2026-12-29 10:24:43+00:00 [COMMAND_EXIT_CODE="0"]

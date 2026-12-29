@@ -1,0 +1,5 @@
+18c18,19
+<     name TEXT NOT NULL
+---
+>     name TEXT NOT NULL,
+>     PRIMARY KEY (date, time)
