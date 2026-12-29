@@ -1,0 +1,51 @@
+Script started on 2026-12-29 10:01:34+00:00 [COMMAND="cd shop-go && stty cols 100 rows 40 && given build --yes" <not executed on terminal>]
+This takes about 1 to 12 questions to your AI, and 5 to 24 minutes, going by what was built here before.
+Reading 5 files.
+  still at it, 1 minute so far
+You didn't say this, so I chose:
+  - The pages are built with Node and npm, which the finished server doesn't need
+Laying out the project.
+  still at it, 1 minute so far
+  still at it, 2 minutes so far
+How it is made, I chose:
+  - When the app is started here, Kim's password is a made-up one instead of "scissors". With "npm run dev" it is "scissors"
+Writing 3 pieces at the same time: booking-page, kims-day, bookings.
+Writing what to check, from what you said. Whoever does that never sees the code.
+From here it is about 8 to 12 questions to your AI, and 4 to 14 minutes.
+  1/8  the checks of built-with
+  2/8  the checks of bookings
+  3/8  the checks of main
+  4/8  the checks of kims-day
+  5/8  the checks of booking-page
+  6/8  kims-day
+  7/8  bookings
+  8/8  booking-page
+To start and check the app, this runs on your computer, as you, and so does the code in out/ and checks/:
+  npm run build && { [ ! -f .env ] || { set -a; . ./.env; set +a; }; } && export NODE_ENV=development PORT="$PORT_SERVER" DATABASE_PATH="$GIVEN_DATA/bookings.sqlite" KIM_PASSWORD="${KIM_PASSWORD:-$GIVEN_SECRET}" && exec dist/server
+  { grep -q '^module barbershop$' go.mod && grep -q 'go build -o dist/server ./src/server' package.json && grep -q '^package main$' src/server/main.go && grep -q '^package bookings$' src/server/bookings/bookings.go && grep -q '^package kim$' src/server/kim/kim.go; } || { echo 'The server is not written in Go, or package.json does not build it from src/server.'; exit 1; }
+  { grep -q '"svelte"' package.json && grep -q 'svelte/compiler' scripts/build.js && grep -q 'BookingPage.svelte' src/client/main.ts && grep -q 'KimsDay.svelte' src/client/main.ts && test -s src/client/BookingPage.svelte && test -s src/client/KimsDay.svelte; } || { echo 'The pages are not both Svelte components, or package.json does not ask for Svelte.'; exit 1; }
+  { grep -q 'modernc.org/sqlite' go.mod && grep -q 'modernc.org/sqlite' src/server/db/db.go && grep -q 'CREATE TABLE IF NOT EXISTS bookings' src/server/db/db.go && grep -q 'barbershop/src/server/db' src/server/bookings/bookings.go && grep -q 'INSERT INTO bookings' src/server/bookings/bookings.go; } || { echo 'The bookings are not saved in the SQLite database of src/server/db/db.go.'; exit 1; }
+Trying 1 new check on an app that does nothing. It has to fail there.
+Starting the app.
+Trying 101 checks.
+
+Done. The app does what all 104 checks say.
+
+Not checked, because I can't try it:
+  - That the server listens on the port in PORT, and on 4000 when PORT is not set, can't be tried, because the steps can't start the app with other settings.  (main.given:8, built-with.given:6)
+  - That the server refuses to start without KIM_PASSWORD outside development, and says that it is missing, can't be tried, because the steps can't start the app with other settings.  (kims-day.given:6)
+  - That an unexpected failure under /api/ gives 500 with "Something went wrong. Please try again." can't be tried, because nothing from outside makes the server fail on purpose.  (main.given:7)
+  - That the pages are marked as English and have the viewport setting that real phones need can't be seen with these steps, which only make the browser window narrow.  (booking-page.given:11)
+  - That the picked day looks different from the other days: the steps can't compare the looks of two buttons, and the spec doesn't say what the difference is. Only aria-pressed is tried.  (booking-page.given:5)
+  - That the button of a taken time is grey: the spec doesn't say which part of the button has the grey, so no exact colour can be tried. Only that it is disabled is tried.  (booking-page.given:6)
+  and 12 more, in .given/not-checked.txt
+
+Only you can say if this is right:
+  - The booking page looks warm and a little old-fashioned, and the red accent makes you think of a barber's pole.
+Here you can see it:
+  .given/looks/booking-page-booking-page-in-use.png  Does the booking page look warm and a little old-fashioned, and does the red accent make you think of a barber's pole?
+
+The code is in out/. To see the app: given run
+10 questions to the AI, in 7 min 40 s. The longest answer was about the layout of the project, with 2 min 56 s. The guess was 1 to 12 questions to your AI, and 5 to 24 minutes.
+
+Script done on 2026-12-29 10:09:14+00:00 [COMMAND_EXIT_CODE="0"]

@@ -18,11 +18,11 @@ last=-1
 for t in E['lines']:
     if t-last<.028: continue
     last=t; n=int(.03*SR); q=np.arange(n)/SR; put(t,np.sin(2*np.pi*rng.uniform(1500,1900)*q)*np.exp(-q/.004),.045,rng.uniform(-.3,.3),.3)
-for t in E['bad']: tone(t,146.8,.34,dec=.35); tone(t+.13,138.6,.34,dec=.6)
-for t in E['good']: tone(t,440,.16,pan=-.15); tone(t+.11,659.3,.17,dec=.8,pan=.15)
+for t in E['bad']: tone(t,146.8,.11,dec=.35); tone(t+.13,138.6,.11,dec=.6)
+for t in E['good']: tone(t,440,.045,pan=-.15); tone(t+.11,659.3,.05,dec=.8,pan=.15)
 for t in E['cut']:
     n=int(.22*SR); q=np.arange(n)/SR; put(t-.1,bp(rng.normal(0,1,n),250,1600)*np.sin(np.pi*q/.22)**2,.05,0,.3)
-for t,f in E.get('end_notes',[]): tone(t,f,.2,4,1.5)
+for t,f in E.get('end_notes',[]): tone(t,f,.055,4,1.5)
 L=int(1.1*SR); ir=rng.normal(0,1,(L,2))*np.exp(-np.arange(L)/(.2*SR))[:,None]; ir=sosfilt(butter(1,[300,5000],'band',fs=SR,output='sos'),ir,axis=0); ir/=np.sqrt((ir**2).sum(0))
 m=(d+np.stack([fftconvolve(w[:,c],ir[:,c])[:len(w)] for c in (0,1)],1))[:N]; m=np.tanh(m*1.3); m*=.8/abs(m).max(); f=int(.6*SR); m[-f:]*=np.linspace(1,0,f)[:,None]
 wavfile.write(sys.argv[1],SR,(m*32767).astype(np.int16)); print('sound',round(E['end'],1))
