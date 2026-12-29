@@ -56,18 +56,14 @@ fn moved(c: std.json.Value, was: Vec<Source>, now: Vec<Source>) -> std.json.Valu
         } } }
         out.push(at)
     }
-    let kept: Vec<str> = []
-    for k in ["id", "piece", "says"] { if has(c, k) { kept.push("${quoted(k)}:${quoted(text(c, k))}") } }
-    kept.push("\"from\":${quoted_list(out)}")
-    if is_look(c) { kept.push("\"look\":true") }
-    if has(c, "steps") { kept.push("\"steps\":[${std.text.join(list(c, "steps").map { s => encoded(s) }, ",")}]") }
-    json_in("{${std.text.join(kept, ",")}}") ?? c.clone()
+    // Nothing else of it is different, whatever else it says.
+    with(c, "from", quoted_list(out))
 }
 test "a check follows its sentence to another line" {
     let was: Vec<Source> = [Source { path: "a.given", text: "One.\nTwo.\nThree." }]
     let now: Vec<Source> = [Source { path: "a.given", text: "One.\nNew.\nTwo.\nOther." }]
-    if json_in("{\"id\":\"x\",\"from\":[\"a.given:1\",\"a.given:2\",\"a.given:3\"],\"steps\":[{\"a\":1}]}") is .Some(c) {
-        assert encoded(moved(c, was, now)) == "{\"id\":\"x\",\"from\":[\"a.given:1\",\"a.given:3\",\"a.given:3\"],\"steps\":[{\"a\":1}]}"
+    if json_in("{\"id\":\"x\",\"from\":[\"a.given:1\",\"a.given:2\",\"a.given:3\"],\"new\":true,\"steps\":[{\"a\":1}]}") is .Some(c) {
+        assert encoded(moved(c, was, now)) == "{\"id\":\"x\",\"from\":[\"a.given:1\",\"a.given:3\",\"a.given:3\"],\"new\":true,\"steps\":[{\"a\":1}]}"
     } else { assert false }
 }
 /// What happened since the app was built, or nothing.
