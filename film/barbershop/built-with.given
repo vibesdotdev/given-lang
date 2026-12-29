@@ -1,0 +1,9 @@
+# What it's built with
+
+The server is written in TypeScript and runs on Bun.
+The pages are written in Svelte.
+The bookings are kept in SQLite.
+In development it's on port 4000.
+
+The pages are tried in a real browser, with Playwright.
+This computer has Chromium for that already, at /opt/pw-browsers/chromium.

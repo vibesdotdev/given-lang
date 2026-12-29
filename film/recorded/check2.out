@@ -1,0 +1,22 @@
+Script started on 2026-12-29 09:55:17+00:00 [COMMAND="cd t1 && stty cols 100 rows 40 && given check --yes" <not executed on terminal>]
+Trying 101 checks.
+
+Done. The app does what all 104 checks say.
+
+Not checked, because I can't try it:
+  - That the server runs on Bun can't be told from its answers.  (main.given:8, built-with.given:3)
+  - That the server listens on the port in PORT, and on 4000 when PORT is not set, can't be tried, because the steps can't start the app with other settings.  (main.given:8, built-with.given:6)
+  - That the server refuses to start without KIM_PASSWORD outside development, and says that it is missing, can't be tried, because the steps can't start the app with other settings.  (kims-day.given:6)
+  - That an unexpected failure under /api/ gives 500 with "Something went wrong. Please try again." can't be tried, because nothing from outside makes the server fail on purpose.  (main.given:7)
+  - That the pages are marked as English and have the viewport setting that real phones need can't be seen with these steps, which only make the browser window narrow.  (booking-page.given:11)
+  - That the picked day looks different from the other days: the steps can't compare the looks of two buttons, and the spec doesn't say what the difference is. Only aria-pressed is tried.  (booking-page.given:5)
+  and 14 more, in .given/not-checked.txt
+
+Only you can say if this is right:
+  - The booking page looks warm and a little old-fashioned, and the red accent makes you think of a barber's pole.
+Here you can see it:
+  .given/looks/booking-page-booking-page-in-use.png  Does the booking page look warm and a little old-fashioned, and does the red accent make you think of a barber's pole?
+
+The code is in out/. To see the app: given run
+
+Script done on 2026-12-29 09:57:32+00:00 [COMMAND_EXIT_CODE="0"]

@@ -1,0 +1,69 @@
+Script started on 2026-12-29 09:40:11+00:00 [COMMAND="cd shop && stty cols 100 rows 40 && given check --yes" <not executed on terminal>]
+Trying 101 checks.
+
+91 checks are right, and 13 are not. I couldn't get these right:
+  - No rule for bookings is added: the same person can book two times on the same day, and only a time that is taken is refused.
+    {"request":"POST /api/bookings","json":{"date":"2027-01-01","time":"9:30","name":"ana-sgsojp"},"status":409,"answer":{"error":{"code":"time_taken","message":"Somebody just took 9:30. Pick another time."}}}: expected status 409, but it was 201 with the body "{\"date\":\"2027-01-01\",\"weekday\":\"Friday\",\"time\":\"9:30\",\"name\":\"ana-sgsojp\"}"
+    main.given:7
+  - The name of somebody who booked is in no page and no answer for others, while Kim sees it once signed in.
+    {"request":"POST /api/bookings","json":{"date":"2027-01-01","time":"10:00","name":"ben-jgcjzn"},"status":409,"hasnt":["ana-jgcjzn"]}: expected status 409, but it was 201 with the body "{\"date\":\"2027-01-01\",\"weekday\":\"Friday\",\"time\":\"10:00\",\"name\":\"ben-jgcjzn\"}"
+    kims-day.given:7
+  - When somebody else took the time first, the page says so with that time, stays on the same day, unpicks the time and shows it as taken.
+    {"see":{"text":"Somebody just took 10:00. Pick another time."},"count":1}: expected 1 of {"text":"Somebody just took 10:00. Pick another time."}, but there were 0: []
+    .given/tried/new-27/booking-page_taken-first-message-efxwyb.png
+    bookings.given:8, bookings.given:12
+  - When somebody else took the time first, all times are loaded again, so another time that was taken meanwhile can't be picked either.
+    {"see":{"role":"button","name":"15:30"},"enabled":false}: expected exactly one {"role":"button","name":"15:30"}, but there were 0: []
+    .given/tried/new-28/booking-page_taken-first-loads-times-again-fsxdtx.png
+    bookings.given:8, bookings.given:12
+  - After somebody else took the time, the written name is still there when another time is picked, and that time can be booked with it.
+    {"see":{"text":"Somebody just took 16:30. Pick another time."},"count":1}: expected 1 of {"text":"Somebody just took 16:30. Pick another time."}, but there were 0: []
+    .given/tried/new-29/booking-page_taken-first-keeps-name-qhifca.png
+    bookings.given:8, bookings.given:12
+  - Somebody else on the booking page never gets the name of the person who has a time, not on the page, in its source, in the list of times or when refused that time.
+    {"request":"POST /api/bookings","json":{"date":"2027-01-01","time":"10:00","name":"Ben"},"status":409,"hasnt":["zoe-jjnrbi"]}: expected status 409, but it was 201 with the body "{\"date\":\"2027-01-01\",\"weekday\":\"Friday\",\"time\":\"10:00\",\"name\":\"Ben\"}"
+    .given/tried/new-38/booking-page_others-never-see-name-jjnrbi.png
+    kims-day.given:7
+  - Signed in, GET /api/kim/days gives each day with its date, label and bookings with time and name.
+    {"request":"POST /api/bookings","json":{"date":"2027-01-09","time":"16:30","name":"Ben"},"status":409}: expected status 409, but it was 201 with the body "{\"date\":\"2027-01-09\",\"weekday\":\"Saturday\",\"time\":\"16:30\",\"name\":\"Ben\"}"
+    kims-day.given:3
+  - No answer of the server to somebody who isn't signed in has the name of somebody else who booked, while Kim does get it.
+    {"request":"POST /api/bookings","json":{"date":"2027-01-01","time":"10:00","name":"Eve"},"status":409,"answer":{"error":{"code":"time_taken","message":"Somebody just took 10:00. Pick another time."}}}: expected status 409, but it was 201 with the body "{\"date\":\"2027-01-01\",\"weekday\":\"Friday\",\"time\":\"10:00\",\"name\":\"Eve\"}"
+    kims-day.given:7
+  - Whoever comes second for a time is told that somebody just took that time, and the first one keeps it.
+    {"request":"POST /api/bookings","json":{"date":"2026-12-30","time":"14:30","name":"ben-vzqqsd"},"status":409,"answer":{"error":{"code":"time_taken","message":"Somebody just took 14:30. Pick another time."}}}: expected status 409, but it was 201 with the body "{\"date\":\"2026-12-30\",\"weekday\":\"Wednesday\",\"time\":\"14:30\",\"name\":\"ben-vzqqsd\"}"
+    bookings.given:7, bookings.given:8
+  - When 20 people ask for the same day and time at the same moment, exactly one gets it and only that one is saved.
+    expected the statuses {"201":1,"409":19}, but they were {"201":20}
+    bookings.given:7, built-with.given:5
+  - When two people click "Book it" for the same Friday at 10:00 at the same moment, one has it and the other sees "Somebody just took 10:00. Pick another time."
+    {"see":"page","isnt":"Kim's Barbershop Pick a time. See you soon. See you Friday at 10:00, Sam."}: expected the page not to be "Kim's Barbershop Pick a time. See you soon. See you Friday at 10:00, Sam.", but it was "Kim's Barbershop Pick a time. See you soon. See you Friday at 10:00, Sam."
+    .given/tried/new-58/bookings_two-click-same-friday-at-once-lxzcwe.png
+    bookings.given:12, bookings.given:8
+  - A booking is still there after the app was stopped and started again, and its time is still taken.
+    {"request":"POST /api/bookings","json":{"date":"2026-12-30","time":"15:30","name":"ben-kckwge"},"status":409,"answer":{"error":{"code":"time_taken","message":"Somebody just took 15:30. Pick another time."}}}: expected status 409, but it was 201 with the body "{\"date\":\"2026-12-30\",\"weekday\":\"Wednesday\",\"time\":\"15:30\",\"name\":\"ben-kckwge\"}"
+    built-with.given:5
+  - Stopping the app and starting it again leaves the saved bookings as they were.
+    {"request":"POST /api/bookings","json":{"date":"2027-01-01","time":"10:00","name":"ben-enhqhn"},"status":409}: expected status 409, but it was 201 with the body "{\"date\":\"2027-01-01\",\"weekday\":\"Friday\",\"time\":\"10:00\",\"name\":\"ben-enhqhn\"}"
+    .given/tried/new-62/built-with_starting-keeps-bookings-enhqhn.png
+    built-with.given:5
+
+Not checked, because I can't try it:
+  - That the server runs on Bun can't be told from its answers.  (main.given:8, built-with.given:3)
+  - That the server listens on the port in PORT, and on 4000 when PORT is not set, can't be tried, because the steps can't start the app with other settings.  (main.given:8, built-with.given:6)
+  - That the server refuses to start without KIM_PASSWORD outside development, and says that it is missing, can't be tried, because the steps can't start the app with other settings.  (kims-day.given:6)
+  - That an unexpected failure under /api/ gives 500 with "Something went wrong. Please try again." can't be tried, because nothing from outside makes the server fail on purpose.  (main.given:7)
+  - That the pages are marked as English and have the viewport setting that real phones need can't be seen with these steps, which only make the browser window narrow.  (booking-page.given:11)
+  - That the picked day looks different from the other days: the steps can't compare the looks of two buttons, and the spec doesn't say what the difference is. Only aria-pressed is tried.  (booking-page.given:5)
+  and 14 more, in .given/not-checked.txt
+
+Only you can say if this is right:
+  - The booking page looks warm and a little old-fashioned, and the red accent makes you think of a barber's pole.
+Here you can see it:
+  .given/looks/booking-page-booking-page-in-use.png  Does the booking page look warm and a little old-fashioned, and does the red accent make you think of a barber's pole?
+
+The last build that came out right is kept. To have that again: given back 1
+
+The code is in out/. To see the app: given run
+
+Script done on 2026-12-29 09:42:21+00:00 [COMMAND_EXIT_CODE="1"]

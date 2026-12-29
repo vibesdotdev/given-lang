@@ -1,0 +1,90 @@
+Script started on 2026-12-29 09:21:34+00:00 [COMMAND="cd shop && stty cols 100 rows 40 && given build --yes" <not executed on terminal>]
+This takes about 11 to 23 questions to your AI, and 2 to 15 minutes. That is a rough guess, because nothing was built here before.
+Reading 5 files.
+  still at it, 1 minute so far
+You didn't say this, so I chose:
+  - The bookings are kept in one file, data/bookings.sqlite, on the computer the server runs on. They're gone if that file is deleted, or if the app moves to another computer without it
+  - Nobody can cancel or change a booking in the app, not even Kim
+  - Days and times follow the clock and time zone of the computer the server runs on
+  - There are no holidays or lunch breaks: every Tuesday to Saturday is open all day
+  - Two weeks ahead means up to and including 14 days from today
+  - Kim sees today and the next 14 days, only the days the shop is open. Older bookings are kept but not shown
+  - Kim stays signed in for 30 days on the same browser, and there's no button to sign out
+  - Outside development, the app doesn't start until KIM_PASSWORD is set
+  - One person can book several times
+  - Kim's page has the same look as the booking page
+  - The exact cream, green and red, and Georgia for the headings
+  - The days are written like "Friday, June 6"
+  - The name field and "Book it" show up once a time is picked
+  - A name can have up to 100 characters
+  - When nothing is free, it says "Everything is booked for the next two weeks."
+  - A wrong password says "That's not the password."
+Laying out the project.
+Thinking about how to try the app the way people will.
+  still at it, 1 minute so far
+  still at it, 2 minutes so far
+  still at it, 3 minutes so far
+How it is made, I chose:
+  - A picked day or time is red, all other main buttons are dark green
+  - Both pages have a striped band like a barber's pole at the top
+  - In production the server can be reached from other computers, in development only from this one
+  - When the app is started here, Kim's password is a made-up one instead of "scissors". With "bun run dev" it is "scissors"
+Taking the program that tried another app of yours, which is used in the same way, and adding what this one needs.
+Writing 3 pieces at the same time: booking-page, kims-day, bookings.
+Writing what to check, from what you said. Whoever does that never sees the code.
+Writing the program that tries the app, 1 part. It never sees the code either.
+From here it is about 11 to 15 questions to your AI, and 1 to 9 minutes.
+  1/11  bookings
+  2/11  the checks of built-with
+  3/11  kims-day
+  4/11  booking-page
+  still at it, 1 minute so far
+  5/11  the checks of main
+  6/11  the checks of kims-day, part 2
+  7/11  the checks of kims-day, part 1
+  still at it, 2 minutes so far
+  8/11  the checks of booking-page, part 2
+  9/11  the checks of booking-page, part 1
+  10/11  the checks of bookings
+  still at it, 3 minutes so far
+  11/11  the program that tries the app
+  still at it, 1 minute so far
+  still at it, 2 minutes so far
+To start and check the app, this runs on your computer, as you, and so does the code in out/ and checks/:
+  bun install
+  bun run build && export NODE_ENV=development PORT="$PORT_SERVER" DATABASE_PATH="$GIVEN_DATA/bookings.sqlite" && { grep -qs '^KIM_PASSWORD=.' .env || export KIM_PASSWORD="$GIVEN_SECRET"; } && exec bun src/server.ts
+  bun -e "process.exit((await fetch('http://127.0.0.1:$PORT_SERVER/')).ok ? 0 : 1)"
+  { grep -q '"typescript"' package.json && grep -q 'src/server.ts' package.json && test -s src/server.ts && test -s src/server/bookings.ts && test -s src/server/kim.ts && test -z "$(find src -name '*.js')"; } || { echo 'The server is not written in TypeScript only, or package.json does not ask for TypeScript.'; exit 1; }
+  { grep -q '"svelte"' package.json && grep -q 'svelte/compiler' scripts/build.ts && grep -q 'BookingPage.svelte' src/client/main.ts && grep -q 'KimsDay.svelte' src/client/main.ts && test -s src/client/BookingPage.svelte && test -s src/client/KimsDay.svelte; } || { echo 'The pages are not both Svelte components, or package.json does not ask for Svelte.'; exit 1; }
+  { grep -q 'bun:sqlite' src/server/db.ts && grep -q 'CREATE TABLE IF NOT EXISTS bookings' src/server/db.ts && grep -q './db' src/server/bookings.ts && grep -q 'INSERT INTO bookings' src/server/bookings.ts; } || { echo 'The bookings are not saved in the SQLite database of src/server/db.ts.'; exit 1; }
+  cd checks/tester && bun install
+  cd checks/tester && bun --bun run run.mjs
+Trying the checks on an app that does nothing. They all have to fail there.
+  still at it, 1 minute so far
+Starting the app.
+Trying 101 checks.
+  102 right, 2 not.
+Putting that right.
+Starting the app again.
+Trying 101 checks.
+
+Done. The app does what all 104 checks say.
+
+Not checked, because I can't try it:
+  - That the server runs on Bun can't be told from its answers.  (main.given:8, built-with.given:3)
+  - That the server listens on the port in PORT, and on 4000 when PORT is not set, can't be tried, because the steps can't start the app with other settings.  (main.given:8, built-with.given:6)
+  - That the server refuses to start without KIM_PASSWORD outside development, and says that it is missing, can't be tried, because the steps can't start the app with other settings.  (kims-day.given:6)
+  - That an unexpected failure under /api/ gives 500 with "Something went wrong. Please try again." can't be tried, because nothing from outside makes the server fail on purpose.  (main.given:7)
+  - That the pages are marked as English and have the viewport setting that real phones need can't be seen with these steps, which only make the browser window narrow.  (booking-page.given:11)
+  - That the picked day looks different from the other days: the steps can't compare the looks of two buttons, and the spec doesn't say what the difference is. Only aria-pressed is tried.  (booking-page.given:5)
+  and 14 more, in .given/not-checked.txt
+
+Only you can say if this is right:
+  - The booking page looks warm and a little old-fashioned, and the red accent makes you think of a barber's pole.
+Here you can see it:
+  .given/looks/booking-page-booking-page-in-use.png  Does the booking page look warm and a little old-fashioned, and does the red accent make you think of a barber's pole?
+
+The code is in out/. To see the app: given run
+16 questions to the AI, in 16 min 13 s. The longest answer was about the program that tries the app, with 3 min 29 s. The guess was 11 to 23 questions to your AI, and 2 to 15 minutes.
+
+Script done on 2026-12-29 09:37:48+00:00 [COMMAND_EXIT_CODE="0"]

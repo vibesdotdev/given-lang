@@ -1,0 +1,3 @@
+// st.cjs 'code' : runs code with p (the studio's page), a (the app's frame), pic(name)
+const {chromium}=require('playwright');(async()=>{const b=await chromium.connectOverCDP('http://127.0.0.1:9333');const c=b.contexts()[0];const p=c.pages()[0];await p.setViewportSize({width:1500,height:800});const pic=n=>p.screenshot({path:__dirname+'/film/shots/'+n+'.png'});const app=()=>p.frames().find(f=>f!==p.mainFrame());const say=async()=>console.log((await p.locator('aside').innerText()).slice(0,2500));const wait=ms=>p.waitForTimeout(ms);const url=require('fs').readFileSync(__dirname+'/studio.log','utf8').match(/http:\S+/)[0];
+await eval('(async()=>{'+process.argv[2]+'})()');process.exit()})().catch(e=>{console.log(e.message);process.exit(1)})

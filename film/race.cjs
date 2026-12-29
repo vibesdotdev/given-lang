@@ -1,0 +1,9 @@
+// The real page, twice, and two clicks at the same moment. Keeps a picture of every step.
+const {chromium}=require('playwright');const D=__dirname+'/film/shots/';const U='http://127.0.0.1:4100'
+;(async()=>{const day='Friday, January 1',date='2027-01-01';
+for(const [d,t,n] of [['2026-12-30','9:00','Marco'],['2027-01-01','9:30','Marco'],['2027-01-01','11:00','Sofia'],['2027-01-01','14:30','Dev'],['2026-12-30','12:00','Lena'],['2027-01-02','10:00','Tom']]){const r=await fetch(U+'/api/bookings',{method:'POST',headers:{'content-type':'application/json',origin:U},body:JSON.stringify({date:d,time:t,name:n})});if(r.status!=201)console.log(t,r.status,await r.text())}
+const b=await chromium.launch();const who={};
+for(const n of ['Ana','Ben']){const c=await b.newContext({viewport:{width:680,height:620},deviceScaleFactor:2.5});const p=await c.newPage();who[n]=p;await p.goto(U);await p.getByRole('button',{name:day}).click();await p.getByRole('button',{name:'10:00',exact:true}).click();await p.getByLabel('Your name').fill(n);await p.addStyleTag({content:'*{caret-color:transparent!important}'});await p.waitForTimeout(300);await p.screenshot({path:D+n+'-before.png'});const x=await p.getByRole('button',{name:'Book it'}).boundingBox();console.log(n,JSON.stringify(x))}
+await Promise.all(Object.values(who).map(p=>p.getByRole('button',{name:'Book it'}).click()));await who.Ana.waitForTimeout(500)
+for(const n in who){await who[n].screenshot({path:D+n+'-after.png'});console.log(n,'|',(await who[n].locator('body').innerText()).replace(/\n/g,' ').slice(-190))}
+const c=await b.newContext({viewport:{width:900,height:1000},deviceScaleFactor:2});const k=await c.newPage();await k.goto(U+'/kim');await k.locator('input[type=password]').fill('scissors');await k.keyboard.press('Enter');await k.waitForTimeout(600);await k.screenshot({path:D+'kim.png'});console.log((await k.locator('body').innerText()).slice(0,300));await b.close()})()
