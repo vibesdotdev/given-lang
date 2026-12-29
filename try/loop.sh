@@ -84,7 +84,7 @@ step "asking how a command works does nothing else, and neither does one that is
 for f in main hello; do cp $f.given $f.was; awk '{printf "%s\r\n", $0}' $f.was > $f.given; done; run 0 build --yes; asked ""; for f in main hello; do mv $f.was $f.given; done
 step "files with the line ends of Windows say the same as before"
 
-run 0 check ./hello.given --yes; said "Trying 1 check."
+run 0 check ./hello.given --yes; said "Trying 2 checks."
 (export TRY_SHAKY="$at/shaky" GIVEN_PASS=TRY_SHAKY; run 0 check --yes); said "went wrong once"; said "Ana is greeted"
 run 1 check nothing.given --yes; said "No check comes from nothing.given"
 (export TRY_HANGS=1 GIVEN_PASS=TRY_HANGS GIVEN_SILENT=2; run 1 check --yes); said "It said nothing for 2 seconds"
@@ -198,7 +198,7 @@ run 1 publish; asked "publish,publish,"; said "From here on people get the new o
 run 1 publish --yes; asked ""; said "This variable isn't set here"; [ "$(there)" = none ] || no "it published without what it needs"
 step "it works out how to publish from what the Given says, and waits for a yes and for what it needs"
 export TRY_KEY=geheim-1234-geheim
-echo PASSWORD=x > out/.env; run 0 publish --yes; asked ""; said "Nothing is there yet"; said "Trying 1 check"; said "Not published, because of what they are called: .env"; said "is what answers there now"; rm out/.env
+echo PASSWORD=x > out/.env; run 0 publish --yes; asked ""; said "Nothing is there yet"; said "Trying 2 checks"; said "Not published, because of what they are called: .env"; said "is what answers there now"; rm out/.env
 one=$(there); case $one in 1-*) ;; *) no "the version is $one";; esac; [ "$("$place/now/hello" Ana)" = "Hello, Ana" ] || no "it isn't there"
 grep -q 'in with …' .given/publishing/log || no "what the commands said isn't in the log"
 if grep -rqe geheim -e "$(printf 'me:%s' "$TRY_KEY" | base64 | cut -c5-20)" .given "$at/said" "$at/settings"; then no "a secret was kept or shown"; fi
@@ -474,7 +474,7 @@ mcp "$given" -- build '{}' look '{"file":"./hello.given"}'; said "PROGRESS: Tryi
 said "- Ana is greeted.  (hello.given:3)"; [ ! -e .given/asked.txt ] || no "what was asked is still there"
 cp hello.given before
 mcp --before --says no "$given" -- change '{"words":"--yes","pointing_at":"--yes"}' change '{"words":"say it louder","only_show":true}'; said "The person said no"; said "That is about hello. main uses it"; said "shouting"; cmp -s hello.given before || no "it changed a file without a yes"; rm before
-mcp --before "$given" -- check '{"files":["hello.given"]}' run '{}' look '{}' stop '{}' look '{}'; said "Trying 1 check"; said "It is running:"; said "It isn't running."; said "2 checks were right and 0 wrong"
+mcp --before "$given" -- check '{"files":["hello.given"]}' run '{}' look '{}' stop '{}' look '{}'; said "Trying 2 checks"; said "It is running:"; said "It isn't running."; said "2 checks were right and 0 wrong"
 step "it builds, tries, starts and stops with it, in both ways that the protocol has"
 cp out/say.sh was; echo 'echo Hi' > out/say.sh; printf '\211PNG\r\n\032\n' > "$at/mcp/private.png"; cp checks/tester/tester.py tester.was
 sed -i.x 's/"why": f"it said {got}"}/"why": f"it said {got}", "shot": os.environ.get("TRY_SHOT", "seen.png")}; open(os.path.join(os.path.dirname(os.environ["GIVEN_RESULTS"]), "seen.png"), "wb").write(b"\\x89PNG\\r\\n\\x1a\\n")/' checks/tester/tester.py
@@ -505,7 +505,7 @@ again; rm -rf "$at/settings/given/agreed"; mcp --quiet --says nobody "$given" --
 again; mcp "$given" --wait 300 -- build '{}'
 step "a client that doesn't wait for long gets the rest with the next call"
 export TRY_SLOWLY=60
-for then in cancel leave kill; do mcp --until "Trying 1" --then $then "$given" -- check '{}'; gone "$then"; done
+for then in cancel leave kill; do mcp --until "Trying 2" --then $then "$given" -- check '{}'; gone "$then"; done
 printf '\nIt is quick.\n' >> hello.given
 for then in cancel leave kill; do (export GIVEN_AI='sleep 97.31'; mcp --until "Reading" --then $then "$given" -- build '{}'); gone "$then, while an AI was asked"; done
 unset TRY_SLOWLY GIVEN_PASS
