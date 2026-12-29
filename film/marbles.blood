@@ -1,0 +1,179 @@
+/// Marbles. One check is dropped on a table, then all 229. Six are wrong, and go back until they are right.
+/// The places of the marbles come from sim.c. Words and sound are laid over it afterwards.
+namespace bloodshot.given_marbles
+
+priv const BALLS: u64 = 229
+priv const RADIUS: f32 = 0.30
+priv const TRAY: f32 = 7.2
+priv const TESTED: f32 = 18.6
+
+priv fn v3(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn p(radius: f32, height: f32) -> bloodshot.Profile3D { bloodshot.profile3d(radius, height) }
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn mix3(a: bloodshot.V3, b: bloodshot.V3, u: f32) -> bloodshot.V3 { v3(mix(a.x, b.x, u), mix(a.y, b.y, u), mix(a.z, b.z, u)) }
+priv fn soft(u: f32) -> f32 { let c = ui.clamp01(u); c * c * c * (c * (c * 6.0 - 15.0) + 10.0) }
+
+priv fn ball() -> bloodshot.Mesh3D {
+    let ring: Vec<bloodshot.Profile3D> = []
+    for i in 0..49 {
+        let a = i.to_f32() / 48.0 * std.f32.PI
+        ring.push(p(if i == 0 || i == 48 { 0.0 } else { RADIUS * std.f32.sin(a) }, 0.0 - RADIUS * std.f32.cos(a)))
+    }
+    bloodshot.Mesh3D.lathe(ring, 96)
+}
+
+priv fn rim() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(TRAY, 0.0), p(TRAY, 0.30), p(TRAY + 0.02, 0.36), p(TRAY + 0.07, 0.40), p(TRAY + 0.13, 0.41)
+        p(TRAY + 0.19, 0.40), p(TRAY + 0.24, 0.36), p(TRAY + 0.26, 0.30), p(TRAY + 0.26, -0.05)
+    ], 240)
+}
+
+priv fn cloth() -> bloodshot.Mesh3D { bloodshot.Mesh3D.lathe([p(0.0, -0.04), p(TRAY, -0.04), p(TRAY, 0.0), p(0.0, 0.0)], 160) }
+
+pub struct Table {
+    priv ball: bloodshot.MeshId
+    priv floor: bloodshot.MeshId
+    priv cloth: bloodshot.MeshId
+    priv rim: bloodshot.MeshId
+    priv card: bloodshot.MeshId
+    priv at: Vec<f32>
+}
+
+priv fn wrong(i: u64) -> bool { i == 97 || i == 131 || i == 29 || i == 175 || i == OTHER || i == 84 }
+
+/// When a marble is back on the table, right this time.
+priv fn mended(i: u64) -> f32 {
+    match i { 97 => 27.6, 131 => 28.4, 29 => 29.0, 175 => 29.5, OTHER => 29.9, _ => 31.0 }
+}
+
+priv fn colour(i: u64, x: f32, z: f32, t: f32) -> bloodshot.V3 {
+    let plain = v3(0.80, 0.76, 0.66)
+    let good = v3(0.10, 0.56, 0.50)
+    let bad = v3(0.84, 0.06, 0.035)
+    // They are tried in a wave, from the left to the right.
+    let tried = soft((t - TESTED - (x + 0.25 * z + 8.6) * 0.105) / 0.34)
+    let now = if wrong(i) && t < mended(i) { bad } else { good }
+    mix3(plain, now, tried)
+}
+
+priv fn place(r: Table, i: u64, t: f32) -> bloodshot.V3 {
+    let n = r.at.len() / (BALLS * 3)
+    let f = std.num.clamp<f32>(t * 60.0, 0.0, (n - 2).to_f32())
+    let k = f.to_u64()
+    let u = f - k.to_f32()
+    let a = (k * BALLS + i) * 3
+    let b = a + BALLS * 3
+    v3(mix(r.at[a], r.at[b], u), mix(r.at[a + 1], r.at[b + 1], u), mix(r.at[a + 2], r.at[b + 2], u))
+}
+
+@derive(Copy)
+priv struct Look { t: f32, eye: bloodshot.V3, aim: bloodshot.V3, focus: bloodshot.V3, stop: f32 }
+
+/// Where the camera is, what it looks at and what is sharp. It goes from one to the next without a cut.
+priv fn looks() -> [Look; 13] {
+    let first = v3(0.99, 0.3, 1.92)
+    let red = v3(4.37, 0.3, 5.34)
+    [
+        Look { t: 0.0, eye: v3(-3.2, 2.3, 12.4), aim: v3(0.0, 1.9, 0.0), focus: v3(0.0, 0.0, 6.0), stop: 5.6 }
+        Look { t: 5.2, eye: v3(-2.0, 2.0, 10.6), aim: v3(0.3, 1.2, 0.5), focus: first, stop: 4.0 }
+        Look { t: 7.4, eye: v3(-0.2, 1.15, 5.7), aim: v3(1.0, 0.55, 1.9), focus: first, stop: 2.8 }
+        Look { t: 9.6, eye: v3(0.1, 1.05, 5.4), aim: v3(1.0, 0.62, 1.9), focus: first, stop: 2.8 }
+        Look { t: 12.4, eye: v3(-4.6, 5.4, 13.6), aim: v3(0.0, 1.0, 0.0), focus: v3(0.0, 0.3, 2.0), stop: 5.6 }
+        Look { t: 18.4, eye: v3(-3.6, 12.6, 15.4), aim: v3(0.0, 0.0, 0.5), focus: v3(0.0, 0.3, 1.0), stop: 8.0 }
+        Look { t: 21.6, eye: v3(-1.4, 13.0, 15.6), aim: v3(0.0, 0.0, 0.5), focus: v3(0.0, 0.3, 1.0), stop: 8.0 }
+        Look { t: 24.6, eye: v3(6.9, 2.25, 8.5), aim: v3(4.0, 0.42, 4.7), focus: red, stop: 2.8 }
+        Look { t: 26.0, eye: v3(6.7, 2.10, 8.2), aim: v3(4.05, 0.42, 4.75), focus: red, stop: 2.8 }
+        Look { t: 28.2, eye: v3(-0.6, 6.2, 14.6), aim: v3(0.4, 0.4, 0.8), focus: v3(0.0, 0.3, 2.0), stop: 5.6 }
+        Look { t: 30.9, eye: v3(7.0, 2.20, 8.7), aim: v3(4.05, 0.75, 4.7), focus: red, stop: 3.2 }
+        Look { t: 32.9, eye: v3(6.9, 2.40, 8.9), aim: v3(4.0, 0.55, 4.6), focus: red, stop: 3.2 }
+        Look { t: 37.4, eye: v3(0.0, 44.0, 4.4), aim: v3(0.0, 0.0, 4.2), focus: v3(0.0, 0.3, 4.2), stop: 11.0 }
+    ]
+}
+
+priv fn camera(t: f32) -> bloodshot.Camera3D {
+    let all = looks()
+    let k: u64 = 0
+    while k + 2 < 13 && t >= all[k + 1].t { k += 1 }
+    let a = all[k]
+    let b = all[k + 1]
+    let u = soft((t - a.t) / (b.t - a.t))
+    let eye = mix3(a.eye, b.eye, u)
+    let aim = mix3(a.aim, b.aim, u)
+    let near = mix3(a.focus, b.focus, u)
+    let ahead = aim.sub(eye).unit()
+    bloodshot.Camera3D.photograph(eye, aim, near.sub(eye).dot(ahead), 0.24, 0.42, mix(a.stop, b.stop, u))
+}
+
+impl bloodshot.Painter for Table {
+    fn draw(r: Table, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("table", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            let later = t + stage.shutter_s
+            stage.scene3d.begin_shutter(camera(t), camera(later), bloodshot.Trace3D {
+                spp: 10u32, bounces: 5u32, sample_key: .Some(sample.t_ns / 1_000_000)
+                environment: v3(0.050, 0.070, 0.070), exposure: 2.6, firefly_limit: 6.0, filter_glossy: 0.6
+            })
+            for i in 0..BALLS {
+                let here = place(r, i, t)
+                if here.y < 20.0 {
+                    let there = place(r, i, later)
+                    stage.scene3d.rolling_sphere(r.ball, bloodshot.Transform3D.at(here), if there.y < 20.0 { there } else { here }, bloodshot.Material3D {
+                        albedo: colour(i, here.x, here.z, t), roughness: 0.34, base_ior: 1.5
+                        clearcoat: 1.0, coat_roughness: 0.06, coat_ior: 1.5
+                    })
+                }
+            }
+            stage.scene3d.instance(r.floor, bloodshot.Transform3D.at(v3(0.0, -0.05, 0.0)), bloodshot.Material3D { albedo: v3(0.012, 0.019, 0.019), roughness: 0.95, base_ior: 1.12 })
+            stage.scene3d.instance(r.cloth, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v3(0.014, 0.042, 0.040), roughness: 0.85 })
+            stage.scene3d.instance(r.rim, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v3(0.83, 0.56, 0.27), metallic: 1.0, roughness: 0.24 })
+            let up = v3(0.0, 1.0, 0.0)
+            stage.scene3d.area_light(r.card, v3(-9.0, 11.0, -7.0), v3(0.0, 0.0, 0.0), up, 9.0, 5.0, v3(620.0, 650.0, 620.0))
+            stage.scene3d.area_light(r.card, v3(19.0, 9.0, 3.0), v3(0.0, 0.2, 0.0), up, 4.0, 10.0, v3(560.0, 440.0, 310.0))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.05, bloom_threshold: 1.6, bloom_intensity: 0.0, bloom_radius_px: 18.0, vignette: 0.2
+            })
+        }
+    }
+}
+
+priv fn film() -> bloodshot.Scene<Table> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let raw = try { std.sys.Fs.read("target/given/marbles.bin")? } catch {
+        std.sys.IoError { .. } => fail bloodshot.Error { kind: .Io, detail: "can't read the places of the marbles" }
+    }
+    let at: Vec<f32> = Vec.with_capacity(raw.len() / 4)
+    for i in 0..(raw.len() / 4) { at.push(std.f32.from_bits(std.bytes.load_u32_le(raw, i * 4))) }
+    let g = bloodshot.Geometry3D {}
+    let table = Table {
+        ball: g.add(ball()), floor: g.add(bloodshot.Mesh3D.cyclorama(90.0, 45.0, -30.0, 6.0, 14.0)), cloth: g.add(cloth()), rim: g.add(rim())
+        card: g.add(bloodshot.Mesh3D.panel()), at
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Table")
+    seq.seek(bloodshot.ms(42000))
+    bloodshot.Scene<Table> {
+        title: "Given", duration_ns: bloodshot.ms(42000), rig: move table, geometry: move g
+        spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(30u32), shutter_samples: bloodshot.SubSamples(1u8), ..bloodshot.CanvasSpec.hd1080p60() }
+        tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        bloodshot.run_scene_cli(film()?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Given: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
