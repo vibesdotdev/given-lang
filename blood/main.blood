@@ -27,7 +27,7 @@ given ai 'x'   which AI to use: a command that reads a question and writes an an
 GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
 
 /// The same as in package.blood, which the release and try/loop.sh hold it to.
-const VERSION: str = "0.3.2"
+const VERSION: str = "0.3.3"
 fn main() -> u8 { provide { std.sys.Host } {
     let why = ""
     let code = try { command(std.os.args().filter { w => w != "--json" })? } catch {
@@ -41,6 +41,9 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
     if words.is_empty() { tell(USAGE); return 2 }
     let how = How { yes: words.contains("--yes"), ask: words.contains("--ask") }
     if on_windows() && the_shell() is .None && among(words[0], "build change read add publish run stop check restart mcp") { fail Stopped { why: NO_SHELL } }
+    // Before anything is done, because it can ask an AI, and that can cost money.
+    if among(words[0], "build change add remove read back run stop check publish take ai mcp") && (words.contains("--help") || words.contains("-h")) { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; return 0 }
+    if among(words[0], "build remove read back run stop check publish take") { for w in words { if w.starts_with("-") && !among(w, "--yes --ask") { tell("I don't know $w.\n\n$USAGE"); return 2 } } }
     match words[0] {
         "build" => { hold(".")?; build(".", how)? }
         "change" => {

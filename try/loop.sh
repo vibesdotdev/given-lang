@@ -43,6 +43,7 @@ gone_now() {
   wait "$1" 2>/dev/null || true
 }
 run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
+isnt() { grep -qF -- "$1" "$at/said" && no "it said: $1"; true; }
 said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(sort "$TRY_LOG" | tr '\n' ',')"; no "it should have asked: $1"; }; }
 
@@ -78,6 +79,8 @@ step "it says about what it costs before it asks, and afterwards how it was"
 
 run 0 build --yes; asked ""; grep -qE "takes about|From here" "$at/said" && no "it guesses what nothing costs"
 step "building again asks nothing"
+echo "It says bye." >> hello.given; run 0 build --help; said "given check"; asked ""; run 2 build --yess; said "I don't know --yess."; asked ""; sed '$d' hello.given > hello.was; mv hello.was hello.given
+step "asking how a command works does nothing else, and neither does one that isn't understood"
 for f in main hello; do cp $f.given $f.was; awk '{printf "%s\r\n", $0}' $f.was > $f.given; done; run 0 build --yes; asked ""; for f in main hello; do mv $f.was $f.given; done
 step "files with the line ends of Windows say the same as before"
 
@@ -379,8 +382,9 @@ rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; ex
 # Four seats at a table, or the first who signs up: what runs out is taken by the first check that needs it.
 cp hello.given hello.was; again; echo 'There is only one seat.' >> hello.given
 run 0 build --yes; said "Done. The app does what all 4 checks say."; run 0 check --yes; said "what all 4 checks say"
+run 0 build --yes; isnt "new check"; run 0 check --yes; said "what all 4 checks say"
 mv hello.was hello.given; again
-step "a check that needs an app nobody has used gets one"
+step "a check that needs an app nobody has used gets one, and still does after building again"
 
 # A check with a step that nobody understands says nothing about the app, so it is no reason to change the code.
 cp hello.given hello.was; again; echo 'It never mumbles.' >> hello.given
@@ -458,7 +462,6 @@ if [ $part = 5 ]; then
 mkdir "$at/mcp" "$at/mcp/app"; given2="$at/mcp/given${windows:+.exe}"; cp "$given" "$given2"; given=$given2; cd "$at/mcp/app"; rm -rf "$at/settings/given/agreed"
 printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 mcp() { : > "$TRY_LOG"; python3 -I -X utf8 "$(dirname "$ai")/mcp.py" "$@" > "$at/said" 2>&1 </dev/null || no "a client of MCP can't use: $*"; }
-isnt() { grep -qF -- "$1" "$at/said" && no "it said: $1"; true; }
 # Nothing of it is left: no app, no tester, no AI, and nobody who waits. What just ended can take a moment.
 gone() { for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do left=$(alive | grep -F -e "$at/mcp" -e "sleep 97.31" || true); [ -z "$left" ] && return; sleep 0.5; done; echo "$left"; no "that still runs after: $1"; }
 mcp "$given" -- look '{}' look '{"file":"../../drive.py"}' look '{"app":"../.."}' build '{"yes":true}' rpc no/such
