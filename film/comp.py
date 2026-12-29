@@ -23,7 +23,7 @@ def frame(n):
             used+=len(l)
     for text,t0,t1,y,s,fn,ink in LINES:
         if t0<=t<t1:
-            f=F(fn,s); u=(t-t0)/.7; rise=(1-min(1,u))**3*14*K; line(im,text,(W-f.getlength(text))/2,H*y+f.size*.33+rise,f,ink,smooth((t-t0)/.45)*(1-smooth((t-t1+.4)/.4)))
+            f=F(fn,s); u=(t-t0)/.7; rise=(1-min(1,u))**3*14*K; line(im,text,W*LEFT[text] if text in LEFT else (W-f.getlength(text))/2,H*y+f.size*.33+rise,f,ink,smooth((t-t0)/.45)*(1-smooth((t-t1+.4)/.4)))
     if t>41.3: im=Image.blend(im,Image.new('RGB',im.size,(0,0,0)),smooth((t-41.3)/.7))
     return im
 if len(sys.argv)>4:

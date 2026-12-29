@@ -112,7 +112,7 @@ impl bloodshot.Painter for Table {
             let later = t + stage.shutter_s
             stage.scene3d.begin_shutter(camera(t), camera(later), bloodshot.Trace3D {
                 spp: 10u32, bounces: 5u32, sample_key: .Some(sample.t_ns / 1_000_000)
-                environment: v3(0.050, 0.070, 0.070), exposure: 2.6, firefly_limit: 6.0, filter_glossy: 0.6
+                environment: v3(0.050, 0.070, 0.070), exposure: 2.9, firefly_limit: 6.0, filter_glossy: 0.6
             })
             for i in 0..BALLS {
                 let here = place(r, i, t)
@@ -128,7 +128,7 @@ impl bloodshot.Painter for Table {
             stage.scene3d.instance(r.cloth, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v3(0.014, 0.042, 0.040), roughness: 0.85 })
             stage.scene3d.instance(r.rim, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v3(0.83, 0.56, 0.27), metallic: 1.0, roughness: 0.24 })
             let up = v3(0.0, 1.0, 0.0)
-            stage.scene3d.area_light(r.card, v3(-9.0, 11.0, -7.0), v3(0.0, 0.0, 0.0), up, 9.0, 5.0, v3(620.0, 650.0, 620.0))
+            stage.scene3d.area_light(r.card, v3(-10.0, 16.0, -7.0), v3(0.0, 0.0, 0.0), up, 9.0, 5.0, v3(1050.0, 1100.0, 1050.0))
             stage.scene3d.area_light(r.card, v3(19.0, 9.0, 3.0), v3(0.0, 0.2, 0.0), up, 4.0, 10.0, v3(560.0, 440.0, 310.0))
             stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
                 log_contrast: 1.05, bloom_threshold: 1.6, bloom_intensity: 0.0, bloom_radius_px: 18.0, vignette: 0.2
