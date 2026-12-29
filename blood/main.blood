@@ -146,7 +146,7 @@ fn run_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.
 fn check_app(mut s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
     let bad = r.start()?
     if !bad.is_empty() { fail Stopped { why: bad } }
-    tell("Trying ${counted(s.checks.len(), "check")}.")
+    tell("Trying ${counted(s.all(), "check")}.")
     let left = r.passes()?
     let v = try { r.check(s.tester, s.checks, false)? } catch { NoTester { why } => fail Stopped { why: "The tester doesn't work: $why" }, e => { fail e } }
     left.append_move(s.again(r, list(v, "results").filter { x => text(x, "ok") != "true" }))

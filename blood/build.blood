@@ -624,8 +624,8 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
         let trouble = r.start()?
         let failed: Vec<std.json.Value> = []
         if trouble.is_empty() {
+            tell("Trying ${counted(s.all(), "check")}.")
             failed = r.passes()?
-            tell("Trying ${counted(s.checks.len(), "check")}.")
             let v = s.tried(r, s.checks, false, mut ai)?
             let wrong = s.understood(r, v, mut ai)?.filter { x => text(x, "ok") != "true" }
             failed.append_move(s.again(r, wrong))
