@@ -145,7 +145,7 @@ priv fn film() -> bloodshot.Scene<Table> needs { std.sys.Fs } fails { bloodshot.
     for i in 0..(raw.len() / 4) { at.push(std.f32.from_bits(std.bytes.load_u32_le(raw, i * 4))) }
     let g = bloodshot.Geometry3D {}
     let table = Table {
-        ball: g.add(ball()), floor: g.add(bloodshot.Mesh3D.cyclorama(90.0, 45.0, -30.0, 6.0, 14.0)), cloth: g.add(cloth()), rim: g.add(rim())
+        ball: g.add(ball()), floor: g.add(bloodshot.Mesh3D.cyclorama(240.0, 60.0, -30.0, 6.0, 60.0)), cloth: g.add(cloth()), rim: g.add(rim())
         card: g.add(bloodshot.Mesh3D.panel()), at
     }
     let seq = bloodshot.Seq.new()
