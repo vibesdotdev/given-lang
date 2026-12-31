@@ -142,6 +142,12 @@ if "The app was built and tried" in asked:
 if "You write the piece" in asked:
     note("code " + re.search(r'You write the piece "([^"]+)"', asked)[1])
     out('=== FILE say.sh\n' + ('echo Goodbye' if not loud else say) + '\n=== END')
+if "Somebody wants to start a new app" in asked:
+    note("init questions")
+    out({"ask": [{"question": "Who uses it?", "suggest": ["Just me", "A team"]}, {"question": "How is it used?", "suggest": ["In the browser", "In the terminal"]}]})
+if "Turn the author's description and design choices" in asked:
+    note("init draft")
+    out({"new": [{"file": "main.given", "text": "# Notes\n\nA simple notes app.\nThe list is in ./list.given.\n"}, {"file": "list.given", "text": "# List\n\nShows every note.\n"}]})
 if "says what should be different" in asked:
     note("change")
     answers = re.findall(r'The answer is: (.*)', asked)

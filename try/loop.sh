@@ -455,6 +455,34 @@ step "it stops for a yes to the spec and the layout, when that is wanted"
 [ ! -e .given/allowed ] || no "a yes is kept where a project could bring its own"
 rm -rf "$at/settings/given/agreed"; run 1 check; said "this runs on your computer"
 step "a yes is kept with the person, and not in the project"
+
+# given ai --acp / --json, given init, and given studio.
+mkdir -p "$at/newapp"
+(
+  cd "$at/newapp"
+  unset GIVEN_AI
+  export XDG_CONFIG_HOME="$at/init-cfg"
+  "$given" ai --json > "$at/said" 2>&1
+  grep -q '"configured":false' "$at/said" || no "unconfigured ai --json did not say false"
+  python3 -I "$at/roles/answer.py" "" "Command|python3 '$ai'|A small notes app|Just me|In the terminal|" "$given" init --json > "$at/said" 2>&1
+  grep -q '"end":"done"' "$at/said" || no "init --json did not finish"
+  grep -q '"question":"Who uses it?"' "$at/said" || no "init did not ask design questions"
+  [ -f main.given ] && [ -f list.given ] || no "init did not write main.given and list.given"
+  "$given" ai --json > "$at/said" 2>&1
+  grep -q '"configured":true' "$at/said" || no "ai was not saved by init"
+  if "$given" init --yes "another" > "$at/said" 2>&1; then no "init overwrote existing main.given"; fi
+  grep -q 'already a main.given' "$at/said" || no "init did not say main.given exists"
+  "$given" ai --acp "python3 '$ai'" --model "fast" > "$at/said" 2>&1
+  "$given" ai --json > "$at/said" 2>&1
+  grep -q '"acp":true' "$at/said" && grep -q '"model":"fast"' "$at/said" || no "ai --acp did not save acp and model"
+  printf '#!/bin/sh\necho "PROG=$GIVEN_PROGRAM ARGS=$*"\n' > "$at/fake-studio"
+  chmod +x "$at/fake-studio"
+  GIVEN_STUDIO="$at/fake-studio" "$given" studio "$at/newapp/main.given" --browser > "$at/said" 2>&1
+  grep -qE 'PROG=.*given' "$at/said" && grep -qF "ARGS=$at/newapp/main.given --browser" "$at/said" || no "studio did not forward args and GIVEN_PROGRAM"
+  if GIVEN_STUDIO="no-such-given-studio-binary" "$given" studio > "$at/said" 2>&1; then no "missing studio succeeded"; fi
+  grep -q 'is not installed' "$at/said" || no "missing studio gave wrong error"
+)
+step "init sets up AI and designs Given files, and studio launches with arguments"
 fi
 
 if [ $part = 5 ]; then

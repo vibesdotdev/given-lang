@@ -10,11 +10,11 @@ export interface Question { id: number; text: string; /** "answer" is one that t
 export interface Comment { id: number; words: string; /** What in the app it is about, in plain words. */ about: string }
 
 export interface Work {
-  /** What it began with: a comment, building again, or starting the app. */
-  kind: 'change' | 'build' | 'run'
+  /** What it began with: initializing a new app, a comment, building again, or starting the app. */
+  kind: 'init' | 'change' | 'build' | 'run'
   comment?: Comment
   /** What Given does now. A change is built, and then the app is started again. */
-  doing: 'change' | 'build' | 'run'
+  doing: 'init' | 'change' | 'build' | 'run'
   since: number
   said: string[]
   question?: Question
@@ -29,8 +29,29 @@ export interface Work {
 
 export interface Place { name: string; at: string; opens?: boolean; page: boolean }
 
+export interface AiEntry { name: string; command: string; acp: boolean; model: string; theirs: boolean }
+export interface AiPreset { label: string; command: string; acp: boolean; model?: string }
+export interface AiStatus {
+  checked: boolean
+  configured: boolean
+  default: string
+  config: string
+  ais: AiEntry[]
+  presets: AiPreset[]
+}
+
+export interface ProjectEntry { path: string; name: string; hasProject: boolean }
+export interface GivenFile { path: string; text: string }
+
 export interface State {
   folder: string
+  folderPath: string
+  hasProject: boolean
+  selectedFile: string
+  files: GivenFile[]
+  startDir: string
+  recent: ProjectEntry[]
+  ai: AiStatus
   /** Where the panel can show the app, if it has a page. */
   app: { places: Place[]; look: string; url: string; /** One more every time the app was started. */ started: number }
   work: Work | null

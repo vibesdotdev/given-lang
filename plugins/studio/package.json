@@ -16,7 +16,8 @@
   "scripts": {
     "build": "node build.mjs",
     "types": "tsc --noEmit --runExternalCode && svelte-check --threshold warning",
-    "test": "node build.mjs && node --test --test-reporter=spec test/studio.test.mjs test/desktop.test.mjs"
+    "test": "node build.mjs && node --test --test-reporter=spec test/host.test.mjs test/studio.test.mjs test/desktop.test.mjs",
+    "test:host": "node build.mjs && node --test --test-reporter=spec test/host.test.mjs"
   },
   "devDependencies": {
     "@sveltejs/ts-content-mapper": "^0.2.2",

@@ -27,8 +27,9 @@
 <h1>Given Studio</h1>
 <p>See your app, click on something in it, and write what should be different. You see how your Given files would change, and when you say yes it is built.</p>
 <div class="window"><div class="bar"><b>Terminal</b></div><pre><code><span class="key">npm install</span> -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
-<span class="key">given-studio</span> --browser ~/dinner</code></pre></div>
-<p>The folder is one with a <code>main.given</code>, that was built once. It needs Node 22 or later.</p>
+<span class="key">given studio</span>              # pick or create a project
+<span class="key">given studio</span> ~/dinner     # open a folder or a specific .given file</code></pre></div>
+<p>If no AI is set up yet, the studio guides you through configuring your AI/ACP integration first. If the folder has no <code>main.given</code>, the studio starts the interactive design flow to create one. Add <code>--browser</code> to open it in your browser instead of Vibes Desktop. It needs Node 22 or later.</p>
 <p>It says an address, and you open that in your browser. Whoever has the whole address can use the studio, so keep it to yourself.</p>
 <h2 id="in-a-window-of-its-own">In a window of its own</h2>
 <p>Without <code>--browser</code> it opens in a window of <a href="https://vibes.dev">Vibes</a> Desktop.</p>

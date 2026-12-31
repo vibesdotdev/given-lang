@@ -18,8 +18,8 @@
     if (how === 'gone') return 'Given ended in the middle of it'
     if (work.checks?.wrong.length && how) return work.checks.wrong.length === 1 ? 'One thing isn’t right yet' : `${work.checks.wrong.length} things aren’t right yet`
     if (how) return work.doing === 'run' ? 'The app didn’t start' : 'This didn’t work'
-    if (work.question) return work.question.about === 'change' ? (work.agreed ? 'May your files say it like this?' : 'Is this what you mean?') : work.question.about === 'commands' ? 'May this run on your computer?' : work.question.about === 'answer' ? 'A question before I build' : work.question.about === 'spec' ? 'Is this what should be built?' : work.question.about === 'layout' ? 'Is this how it should be made?' : 'Given has a question'
-    return { change: 'Looking at how your files would change', build: 'Building', run: 'Starting the app' }[work.doing]
+    if (work.question) return work.question.about === 'change' ? (work.kind === 'init' ? 'Write these Given files?' : work.agreed ? 'May your files say it like this?' : 'Is this what you mean?') : work.question.about === 'commands' ? 'May this run on your computer?' : work.question.about === 'answer' ? (work.kind === 'init' ? 'A design question' : 'A question before I build') : work.question.about === 'spec' ? 'Is this what should be built?' : work.question.about === 'layout' ? 'Is this how it should be made?' : 'Given has a question'
+    return { init: 'Designing your Given files', change: 'Looking at how your files would change', build: 'Building', run: 'Starting the app' }[work.doing]
   })
   const said = $derived(work.said.at(-1) ?? '')
 
@@ -62,7 +62,7 @@
       <p>{work.question.text}</p>
     {/if}
     <div class="go">
-      <button type="button" aria-disabled={!ready} onclick={() => ready && ask('answer', { id: work.question!.id, yes: true })}>{work.question.about === 'change' && !work.agreed ? 'Yes, build it' : 'Yes'}</button>
+      <button type="button" aria-disabled={!ready} onclick={() => ready && ask('answer', { id: work.question!.id, yes: true })}>{work.question.about === 'change' && !work.agreed ? (work.kind === 'init' ? 'Yes, write these files' : 'Yes, build it') : 'Yes'}</button>
       <button type="button" class="plain" aria-disabled={!ready} onclick={() => ready && no()}>{work.question.about === 'change' && !work.agreed ? 'No, I’ll say it differently' : 'No'}</button>
     </div>
   {:else if work.trouble}

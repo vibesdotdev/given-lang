@@ -1,4 +1,4 @@
-// given-studio [folder]: shows the app that Given made, and turns what somebody says about it into a change.
+// given-studio [folder|file]: shows the app that Given made, lets you pick or create a project, set up AI, design a new app, and turn comments into changes.
 //
 // This server can have an AI write code that then runs, so it is careful about who asks:
 // - it only listens on this computer, and only answers to its own name (another name could be a page from elsewhere)
@@ -6,17 +6,20 @@
 // - the app is at another address (another origin), so its pages can't read the studio's page or the secret
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { extname, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import type { Place, State } from './state.ts'
 import { Given } from './work.ts'
 import { openDesktop } from './desktop.ts'
 import { PORTS } from './ports.mjs'
 import { isHere, Proxy } from './proxy.ts'
 
-const USAGE = `given-studio [folder]      see the app in this folder, and say what should be different
+const USAGE = `given-studio [folder|file] see the app in this folder (or pick/create one), and say what should be different
 
+With no folder, opens a project picker to select or create a Given project.
+If no AI is configured yet, sets up your AI/ACP integration first.
+If the folder has no main.given, runs the interactive design flow.
 It opens in Vibes Desktop, and installs that when you have Vibes and not the desktop.
 
 --browser                  only show the address, for your browser
@@ -30,11 +33,28 @@ const wanted = Number(taken('--port')) || 0
 const inBrowser = words.includes('--browser') || !!wanted
 if (words.includes('--browser')) words.splice(words.indexOf('--browser'), 1)
 if (words.length > 1 || words[0]?.startsWith('-')) { console.error(USAGE); process.exit(2) }
-const folder = resolve(words[0] ?? '.')
-if (!existsSync(join(folder, 'main.given'))) { console.error(`There is no main.given in ${folder}. That is where an app starts.`); process.exit(1) }
+
+const startDir = realpathSync(process.cwd())
+let initialFolder = ''
+let initialFile = ''
+if (words[0]) {
+  const target = resolve(words[0])
+  if (existsSync(target) && statSync(target).isFile()) {
+    initialFolder = realpathSync(dirname(target))
+    initialFile = basename(target)
+  } else if (target.endsWith('.given') && !existsSync(target)) {
+    const parent = dirname(target)
+    if (!existsSync(parent)) mkdirSync(parent, { recursive: true })
+    initialFolder = realpathSync(parent)
+    initialFile = basename(target)
+  } else {
+    if (!existsSync(target)) mkdirSync(target, { recursive: true })
+    initialFolder = realpathSync(target)
+  }
+}
 
 const dist = import.meta.dirname
-const hashed = createHash('sha256').update(realpathSync(folder)).digest()
+const hashed = createHash('sha256').update(initialFolder || startDir).digest()
 const secret = randomBytes(32).toString('base64url')
 let origin = ''
 /** The desktop's own page. Its address is another one at every start, so it is known once that page has shown the secret. */
@@ -42,14 +62,16 @@ const guests = new Set<string>()
 const mayAsk = () => [origin, ...guests]
 const canBeGuest = (from: string) => !inBrowser && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(from) && from !== proxy.origin && !given.state.app.places.some((p) => URL.canParse(p.at) && new URL(p.at).port === new URL(from).port)
 
+const stateDir = join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'given-studio')
 const proxy = new Proxy(readFileSync(join(dist, 'point.js'), 'utf8'), mayAsk)
-const given: Given = new Given(realpathSync(folder), process.env.GIVEN_PROGRAM || 'given', changed, async (places) => {
+const given: Given = new Given(initialFolder, startDir, process.env.GIVEN_PROGRAM || 'given', changed, async (places) => {
   const all: Place[] = await Promise.all(places.map(async (p) => ({ ...p, page: await isPage(p.at) })))
   // The same one as before, when it is still there. Otherwise where people start.
   const was = given.state.app.look
   const look = (all.find((p) => p.page && p.name === was) ?? all.find((p) => p.page && p.opens) ?? all.find((p) => p.page))?.name ?? ''
   return { places: all, look, url: show(all, look) }
-}, join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'given-studio', `${hashed.toString('hex').slice(0, 16)}.json`))
+}, stateDir, initialFile)
+
 /** Points the proxy at one of the places. Its address in the studio, or nothing when there is no page. */
 function show(places: Place[], name: string): string {
   const p = places.find((x) => x.page && x.name === name)
@@ -83,6 +105,30 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 
 const right = Buffer.from(`Bearer ${secret}`)
 const knows = (q: IncomingMessage) => { const said = Buffer.from(q.headers.authorization ?? ''); return said.length === right.length && timingSafeEqual(said, right) }
+
+function browse(rawDir: string) {
+  const dir = resolve(rawDir || startDir || homedir())
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return { error: `There is no folder ${dir}.` }
+  let real = dir
+  try { real = realpathSync(dir) } catch { /* keep */ }
+  const parent = dirname(real)
+  const dirs: { name: string; path: string; hasProject: boolean }[] = []
+  const files: string[] = []
+  try {
+    for (const e of readdirSync(real, { withFileTypes: true })) {
+      if (e.name.startsWith('.')) continue
+      if (e.isDirectory()) {
+        const full = join(real, e.name)
+        dirs.push({ name: e.name, path: full, hasProject: existsSync(join(full, 'main.given')) })
+      } else if (e.isFile() && e.name.endsWith('.given')) {
+        files.push(e.name)
+      }
+    }
+  } catch (e) { return { error: `I can't read ${real}: ${(e as Error).message}` } }
+  dirs.sort((a, b) => Number(b.hasProject) - Number(a.hasProject) || a.name.localeCompare(b.name))
+  files.sort((a, b) => (a === 'main.given' ? -1 : b === 'main.given' ? 1 : a.localeCompare(b)))
+  return { dir: real, parent: parent !== real ? parent : '', hasProject: existsSync(join(real, 'main.given')), dirs, files }
+}
 
 const server = http.createServer(async (q, a) => {
   const say = (code: number, o: unknown) => a.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o))
@@ -126,6 +172,44 @@ const server = http.createServer(async (q, a) => {
   if (!o) return say(400, { why: 'That is too long, or can’t be read.' })
   const text = (x: unknown, most: number) => String(x ?? '').replace(/[\0-\x08\x0b-\x1f\x7f]/g, '').trim().slice(0, most)
   switch (url.pathname) {
+    case '/api/ai': {
+      const mode = o.mode === 'acp' ? 'acp' : 'command'
+      const cmd = text(o.command, 1000)
+      const model = text(o.model, 200)
+      const why = await given.saveAi(mode, cmd, model)
+      if (why) return say(400, { why })
+      break
+    }
+    case '/api/browse': {
+      const res = browse(text(o.dir, 2000))
+      if ('error' in res) return say(400, { why: res.error })
+      return say(200, res)
+    }
+    case '/api/project': {
+      const raw = text(o.path, 2000)
+      if (!raw) return say(400, { why: 'Enter a folder path.' })
+      const resolved = resolve(startDir, raw.replace(/^~(?=\/|$)/, homedir()))
+      let dir = resolved
+      let file = text(o.file, 500)
+      if (existsSync(resolved) && statSync(resolved).isFile()) {
+        dir = dirname(resolved)
+        file = basename(resolved)
+      }
+      proxy.app = null
+      const why = await given.openFolder(dir, o.create === true, file)
+      if (why) return say(400, { why })
+      break
+    }
+    case '/api/init': {
+      const description = text(o.description, 8000)
+      if (!description) return say(400, { why: 'Describe what you want to build.' })
+      void given.init(description)
+      break
+    }
+    case '/api/select-file': {
+      given.selectFile(text(o.file, 500))
+      break
+    }
     case '/api/comment': {
       const said = text(o.words, 4000)
       if (!said) return say(400, { why: 'Write what should be different.' })
@@ -147,11 +231,13 @@ const server = http.createServer(async (q, a) => {
 
 /** A picture that goes with a check that isn't right. Only the ones that Given named, and only in the app's folder. */
 function shot(of: string, a: ServerResponse, say: (code: number, o: unknown) => unknown) {
+  const folder = given.currentFolder()
   const named = (given.state as State).work?.checks?.wrong.some((x) => x.shot === of)
+  if (!folder || !named) return say(404, { why: 'There is no such picture.' })
   const root = realpathSync(folder)
   const path = resolve(root, of)
   const type = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[extname(path)]
-  if (!named || !type || !existsSync(path) || !realpathSync(path).startsWith(root + sep)) return say(404, { why: 'There is no such picture.' })
+  if (!type || !existsSync(path) || !realpathSync(path).startsWith(root + sep)) return say(404, { why: 'There is no such picture.' })
   a.writeHead(200, { 'content-type': type }).end(readFileSync(path))
 }
 
@@ -180,7 +266,7 @@ if (wanted) {
 }
 
 console.log(`Given Studio is at ${origin}/#${secret}\nOnly somebody with this whole address can use it. To stop it: Ctrl-C`)
-void given.start()
+void given.boot()
 if (!inBrowser) void openDesktop(dist, `${origin}/#${secret}`).then((wrong) => { if (wrong) console.error(`\n${wrong}\n\nThe studio is there without the desktop too: open the address above in your browser.`) })
 
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, () => {

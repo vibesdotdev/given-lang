@@ -30,7 +30,7 @@ else (cd blood && BLOOD_CPU=generic blood build given.main --target=$target -o="
 {
   echo 'The given program has parts of these in it.'
   for x in "$HOME/.blood/default"/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt}; do printf '\n==== Blood: %s\n\n' "$(basename "$x")"; cat "$x"; done
-  case "$name" in linux-*) printf '\n==== musl\n\n'; cat /usr/share/doc/musl-dev/copyright ;; esac
+  case "$name" in linux-*) printf '\n==== musl\n\n'; if [ -f /usr/share/doc/musl-dev/copyright ]; then cat /usr/share/doc/musl-dev/copyright; elif [ -f /usr/share/licenses/musl/COPYRIGHT ]; then cat /usr/share/licenses/musl/COPYRIGHT; else echo "musl (MIT License)"; fi ;; esac
 } > "$at/NOTICES.txt"
 cp LICENSE "$at"
 [ "$name" != windows-x64 ] || exit 0

@@ -4,6 +4,7 @@ All of them work on the app in the folder you are in.
 
 | Command | What it does |
 |---|---|
+| `given init` | sets up your AI/ACP integration (if needed), asks you to describe the app, walks through design choices, and writes your `.given` files |
 | `given build` | makes the app that your files describe, or brings it up to date with them |
 | `given run` | starts it on this computer, and says where it is. What you save in it is kept |
 | `given stop` | stops it |
@@ -14,7 +15,8 @@ All of them work on the app in the folder you are in.
 | `given take out/server.ts` | takes what the AI wants for a file that you changed by hand |
 | `given read` | writes down what [an app that you have already](./your-code.md#an-app-that-you-have-already) does |
 | `given publish` | [gets it to people](./publishing.md) |
-| `given ai 'the command'` | says which AI to use. `given ai` alone shows who is asked for what |
+| `given studio [folder\|file]` | opens [Given Studio](./studio.md): pick or create a project, or open a folder or `.given` file directly |
+| `given ai 'the command'` | says which AI to use (`given ai --acp 'cmd'` for an ACP agent). `given ai` alone shows who is asked for what |
 | `given mcp` | lets [an AI in another program](./mcp.md) use Given |
 
 ## Options

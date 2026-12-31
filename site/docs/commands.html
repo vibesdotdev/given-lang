@@ -26,7 +26,8 @@
 <main>
 <h1>The commands</h1>
 <p>All of them work on the app in the folder you are in.</p>
-<div class="wide"><table><thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>given build</code></th><td>makes the app that your files describe, or brings it up to date with them</td></tr>
+<div class="wide"><table><thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>given init</code></th><td>sets up your AI/ACP integration (if needed), asks you to describe the app, walks through design choices, and writes your <code>.given</code> files</td></tr>
+<tr><th scope="row"><code>given build</code></th><td>makes the app that your files describe, or brings it up to date with them</td></tr>
 <tr><th scope="row"><code>given run</code></th><td>starts it on this computer, and says where it is. What you save in it is kept</td></tr>
 <tr><th scope="row"><code>given stop</code></th><td>stops it</td></tr>
 <tr><th scope="row"><code>given check</code></th><td>tries it again, without changing anything and without an AI. <code>given check server/add-todo.given</code> tries only what that file says</td></tr>
@@ -36,7 +37,8 @@
 <tr><th scope="row"><code>given take out/server.ts</code></th><td>takes what the AI wants for a file that you changed by hand</td></tr>
 <tr><th scope="row"><code>given read</code></th><td>writes down what <a href="your-code.html#an-app-that-you-have-already">an app that you have already</a> does</td></tr>
 <tr><th scope="row"><code>given publish</code></th><td><a href="publishing.html">gets it to people</a></td></tr>
-<tr><th scope="row"><code>given ai 'the command'</code></th><td>says which AI to use. <code>given ai</code> alone shows who is asked for what</td></tr>
+<tr><th scope="row"><code>given studio [folder\|file]</code></th><td>opens <a href="studio.html">Given Studio</a>: pick or create a project, or open a folder or <code>.given</code> file directly</td></tr>
+<tr><th scope="row"><code>given ai 'the command'</code></th><td>says which AI to use (<code>given ai --acp 'cmd'</code> for an ACP agent). <code>given ai</code> alone shows who is asked for what</td></tr>
 <tr><th scope="row"><code>given mcp</code></th><td>lets <a href="mcp.html">an AI in another program</a> use Given</td></tr></tbody></table></div>
 <h2 id="options">Options</h2>
 <div class="wide"><table><thead><tr><th scope="col">Option</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>--yes</code></th><td>answers yes to what it would ask. When publishing, it is no yes to replacing what somebody else put there, or to an app that saves other things than before</td></tr>
