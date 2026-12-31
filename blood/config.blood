@@ -225,6 +225,75 @@ fn Settings.shown(s: Settings) -> str {
     std.text.join(out, "\n")
 }
 
+/// For "given ai --json": structured view of the active AI configuration.
+fn Settings.ai_json(s: Settings, config_path: str) -> str {
+    let def = s.who("default")
+    let ais_json: Vec<str> = s.ais.map { a =>
+        "{\"name\":${quoted(a.name)},\"command\":${quoted(a.command)},\"acp\":${if a.acp { "true" } else { "false" }},\"model\":${quoted(a.model)},\"theirs\":${if a.theirs { "true" } else { "false" }}}"
+    }
+    "{\"configured\":${if !def.uses.is_empty() { "true" } else { "false" }},\"default\":${quoted(def.name)},\"config\":${quoted(config_path)},\"ais\":[${std.text.join(ais_json, ",")}]}"
+}
+
+/// Updates `whole` (a config.toml) so [ai.main] holds `command` (as acp or command, with optional model)
+/// and [roles] sets default = "main", keeping every other section and key intact.
+fn updated_ai_toml(whole: str, command: str, is_acp: bool, model: str) -> str {
+    let out: Vec<str> = []
+    let section = ""
+    let wrote_ai = false
+    let wrote_role = false
+    let ai_block = "[ai.main]\n${if is_acp { "acp" } else { "command" }} = ${quoted(command)}${if is_acp && !model.is_empty() { "\nmodel = ${quoted(model)}" } else { "" }}"
+    for raw in whole.replace("\r\n", "\n").split("\n") {
+        let l = no_comment(raw)
+        if l.starts_with("[") && l.ends_with("]") && !l.starts_with("[[") {
+            if section == "roles" && !wrote_role { out.push("default = \"main\""); wrote_role = true }
+            section = cut(l, 1, l.len() - 1).trim()
+            if section == "ai.main" {
+                if !wrote_ai { out.push(ai_block.clone()); wrote_ai = true }
+                continue
+            }
+            out.push(raw.clone())
+            continue
+        }
+        if section == "ai.main" { continue }
+        if section == "roles" && l.contains("=") {
+            let eq = l.find("=") ?? 0
+            if cut(l, 0, eq).trim() == "default" {
+                if !wrote_role { out.push("default = \"main\""); wrote_role = true }
+                continue
+            }
+        }
+        out.push(raw.clone())
+    }
+    if section == "roles" && !wrote_role { out.push("default = \"main\""); wrote_role = true }
+    let text = std.text.join(out, "\n").trim()
+    if !wrote_ai {
+        if !text.is_empty() { text.push("\n\n") }
+        text.push(ai_block)
+    }
+    if !wrote_role {
+        if !text.is_empty() { text.push("\n\n") }
+        text.push("[roles]\ndefault = \"main\"")
+    }
+    "$text\n"
+}
+
+/// Writes an AI (command or ACP agent) into the user's own config.toml as [ai.main] and default role.
+fn save_ai(command: str, is_acp: bool, model: str) needs { std.sys.Env, std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let cmd = command.trim()
+    if cmd.is_empty() { fail Stopped { why: "The AI command can't be empty." } }
+    let m = model.trim()
+    if !m.is_empty() && !is_acp { fail Stopped { why: "\"model\" is for an AI with --acp. For a command, put it in the command." } }
+    let path = own_config()
+    std.sys.Fs.make_dir_all(folder(path))?
+    let was = std.sys.Fs.read_text(path) ?? ""
+    let next = updated_ai_toml(was, cmd, is_acp, m)
+    // Verify what we wrote parses cleanly before saving.
+    let s = Settings {}
+    s.take_in(entries(next, path)?, false)?
+    s.holds()?
+    std.sys.write_text(path, next)?
+}
+
 test "settings are read, and what is wrong is said with its line" {
     let s = Settings {}
     let all = entries("# mine\n[ai.a]\ncommand = 'x \"y\" # z' # why\nat_once = 2\n[ai.b]\ncommand = \"p\\\"q\"\n[pool.both]\nuse = [ \"a\", # one\n  'b',\n]\norder = \"first\"\n[roles]\ndefault = \"a\"\ncode = \"both\"\nchecks = \"nobody\"\n[build]\ntries = 3\npass = [\"KEY\"]", "f") ?? []
@@ -254,4 +323,21 @@ test "a project can't take over a person's own AI, or their variables" {
     mine.take_in(entries("[build]\nquestions = 900\nminutes = 10\nanswer_minutes = 3\nspend = \"2.5 USD\"\nreuse_tester = true\nask = false\napprove = [\"layout\"]", "f")?, true)?
     assert mine.minutes == 9 && mine.answer_minutes == 3 && mine.spend[0].1 == 2000000 && !mine.reuse_tester
     assert mine.questions == 5 && mine.ask && mine.approve.contains("spec") && mine.approve.contains("layout")
+}
+test "saving an AI updates config.toml and keeps other settings" {
+    let fresh = updated_ai_toml("", "my-agent --acp", true, "fast")
+    let s1 = Settings {}
+    s1.take_in(entries(fresh, "c")?, false)?
+    s1.holds()?
+    assert s1.ais.len() == 1 && s1.ais[0].acp && s1.ais[0].command == "my-agent --acp" && s1.ais[0].model == "fast"
+    assert s1.who("default").uses == ["main"]
+
+    let had = "[ai.other]\ncommand = \"other-cmd\"\n\n[roles]\ndefault = \"other\"\nchecks = \"other\"\n\n[build]\ntries = 4\n"
+    let next = updated_ai_toml(had, "new-cmd --print", false, "")
+    let s2 = Settings {}
+    s2.take_in(entries(next, "c")?, false)?
+    s2.holds()?
+    assert s2.who("default").uses == ["main"]
+    assert s2.who("checks").uses == ["other"]
+    assert s2.tries == 4
 }

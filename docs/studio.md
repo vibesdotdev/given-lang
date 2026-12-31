@@ -4,10 +4,11 @@ See your app, click on something in it, and write what should be different. You 
 
 ```Terminal
 npm install -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
-given-studio --browser ~/dinner
+given studio              # pick or create a project
+given studio ~/dinner     # open a folder or a specific .given file
 ```
 
-The folder is one with a `main.given`, that was built once. It needs Node 22 or later.
+If no AI is set up yet, the studio guides you through configuring your AI/ACP integration first. If the folder has no `main.given`, the studio starts the interactive design flow to create one. Add `--browser` to open it in your browser instead of Vibes Desktop. It needs Node 22 or later.
 
 It says an address, and you open that in your browser. Whoever has the whole address can use the studio, so keep it to yourself.
 

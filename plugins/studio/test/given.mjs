@@ -14,7 +14,7 @@ import { createInterface } from 'node:readline'
 import net from 'node:net'
 
 const words = process.argv.slice(2)
-appendFileSync('asked.log', `${JSON.stringify(words)}\n`)
+if (words[0] !== 'ai') appendFileSync('asked.log', `${JSON.stringify(words)}\n`)
 const line = (o) => process.stdout.write(`${JSON.stringify(o)}\n`)
 const say = (s) => line({ say: s })
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -29,6 +29,43 @@ const [what, ...rest] = words.filter((w) => w !== '--json')
 const comment = rest.join(' ')
 let is = existsSync('mood') ? readFileSync('mood', 'utf8') : comment
 
+if (what === 'ai') {
+  if (rest.includes('--acp') || rest.includes('--command')) {
+    const isAcp = rest.includes('--acp')
+    const cmd = rest[rest.indexOf(isAcp ? '--acp' : '--command') + 1] ?? ''
+    const model = rest.includes('--model') ? (rest[rest.indexOf('--model') + 1] ?? '') : ''
+    rmSync('no-ai', { force: true })
+    writeFileSync('ai.json', JSON.stringify({ configured: true, default: 'main', config: '/tmp/config.toml', ais: [{ name: 'main', command: cmd, acp: isAcp, model, theirs: false }] }))
+    say(`From now on, Given asks: ${cmd}`)
+    end()
+  }
+  if (existsSync('ai.json')) {
+    const ai = JSON.parse(readFileSync('ai.json', 'utf8'))
+    line({ ai, say: `default: ${ai.default}` })
+    end()
+  }
+  if (existsSync('no-ai')) {
+    line({ ai: { configured: false, default: '', config: '/tmp/config.toml', ais: [] }, say: 'Given needs an AI.' })
+    end()
+  }
+  line({ ai: { configured: true, default: 'main', config: '/tmp/config.toml', ais: [{ name: 'main', command: 'mock-ai', acp: false, model: '', theirs: false }] }, say: 'default: main' })
+  end()
+}
+if (what === 'init') {
+  say('Thinking through design questions for your app.')
+  await wait(80)
+  line({ question: 'Who will use this app?', about: 'answer', at: '', suggest: ['Just me', 'Friends'] })
+  const who = (await answers.next()).value || 'Just me'
+  appendFileSync('answers.log', `${who}\n`)
+  say('Drafting your Given files.')
+  await wait(80)
+  const text = `# New App\n\n${comment}\nIt is for ${who}.\n`
+  line({ change: { rewrite: [], new: [{ file: 'main.given', text }] }, say: 'main.given, a new file' })
+  if (!(await agreed('Write these files?', 'change'))) { say('Nothing was written.'); end('') }
+  writeFileSync('main.given', text)
+  say('Wrote 1 file: main.given.')
+  end()
+}
 if (what === 'change') {
   say('Asking the AI.')
   await wait(150)

@@ -51,6 +51,7 @@ To build Given itself you need [Blood](https://blood-lang.org) 0.0.23: `cd given
 
 | | |
 |---|---|
+| `given init` | start a new app: set up AI/ACP, describe what you want, answer design questions, and write `.given` files |
 | `given build` | make the app that your files describe |
 | `given run`, `given stop` | start and stop it on this computer. What you save in it is kept |
 | `given check` | try it again, without changing anything. `given check server/add-todo.given` tries only what that file says |
@@ -60,7 +61,8 @@ To build Given itself you need [Blood](https://blood-lang.org) 0.0.23: `cd given
 | `given back` | the builds that came out right, and going back to one |
 | `given publish` | get it to where your files say it goes. `given publish back` shows what is there, and goes back to an older one. See [Give it to people](docs/publishing.md) |
 | `given build --ask` | first ask me what only I can decide, and put my answers in my files |
-| `given ai 'the command'` | which AI to use. `given ai` shows who is asked for what |
+| `given studio [folder\|file]` | open Given Studio to pick/create a project, design a new app, or steer an existing one |
+| `given ai 'the command'` | which AI to use (`given ai --acp 'cmd'` for an ACP agent). `given ai` shows who is asked for what |
 
 `--yes` answers yes to everything it would ask, except when publishing would replace what somebody else put there, or when the app saves other things than before. With `--json`, other programs can use Given: see [SPEC.md](SPEC.md#for-programs-that-use-given).
 
@@ -70,7 +72,8 @@ See your app, click on something in it, and write what should be different. You 
 
 ```sh
 npm install -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
-given-studio ~/split
+given studio           # choose or create a project
+given studio ~/split   # open a folder or a .given file
 ```
 
 It opens in a window of [Vibes](https://vibes.dev) Desktop, or in your browser with `--browser`. It needs Node 22 or later. [More about it](plugins/studio/README.md).

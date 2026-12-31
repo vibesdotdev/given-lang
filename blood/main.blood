@@ -1,11 +1,13 @@
 namespace given
 
-const USAGE: str = "given build    make the app that your files describe, starting at main.given
+const USAGE: str = "given init     start a new app: set up AI, describe what you want, and design your Given files
+given build    make the app that your files describe, starting at main.given
 given run      start it on this computer
 given stop     stop it
 given check    try it again, without changing anything
                or only what some files say: given check server/add-todo.given
 
+given studio   open Given Studio (select or create a project, or pass a folder or .given file)
 given change   say what should be different, like: given change 'done to-dos go to the bottom'
 given add      put something in that others made, like a theme or signing in: a folder or a git address
 given remove   take it out again
@@ -24,6 +26,7 @@ given mcp      for an AI in another program: it can use Given here, and you are 
 
 given ai       which AI is asked for what
 given ai 'x'   which AI to use: a command that reads a question and writes an answer
+given ai --acp 'x' [--model 'm']  use an agent that speaks ACP
 GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
 
 /// The same as in package.blood, which the release and try/loop.sh hold it to.
@@ -40,11 +43,17 @@ fn main() -> u8 { provide { std.sys.Host } {
 fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random, std.sys.Poll } fails { Stopped, std.sys.IoError } {
     if words.is_empty() { tell(USAGE); return 2 }
     let how = How { yes: words.contains("--yes"), ask: words.contains("--ask") }
-    if on_windows() && the_shell() is .None && among(words[0], "build change read add publish run stop check restart mcp") { fail Stopped { why: NO_SHELL } }
+    if on_windows() && the_shell() is .None && among(words[0], "init build change read add publish run stop check restart mcp studio") { fail Stopped { why: NO_SHELL } }
     // Before anything is done, because it can ask an AI, and that can cost money.
-    if among(words[0], "build change add remove read back run stop check publish take ai mcp") && (words.contains("--help") || words.contains("-h")) { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; return 0 }
+    if among(words[0], "init build change add remove read back run stop check publish take ai mcp") && (words.contains("--help") || words.contains("-h")) { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; return 0 }
     if among(words[0], "build remove read back run stop check publish take") { for w in words { if w.starts_with("-") && !among(w, "--yes --ask") { tell("I don't know $w.\n\n$USAGE"); return 2 } } }
     match words[0] {
+        "init" => {
+            let desc: Vec<str> = []
+            for i in 1..words.len() { if !among(words[i], "--yes --ask") { desc.push(words[i].clone()) } }
+            init_app(".", std.text.join(desc, " "), how)?
+        }
+        "studio" => launch_studio(words.slice(1, words.len()))?
         "build" => { hold(".")?; build(".", how)? }
         "change" => {
             let said: Vec<str> = []
@@ -93,7 +102,32 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         }
         "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; if code == 0 && (words.filter { w => w != "--yes" }).len() == 1 { loaded(".")?.was_right()? }; code }
         "ai" => {
-            if words.len() < 2 { tell(settings(".")?.shown()); return 0 }
+            if words.len() < 2 {
+                let s = settings(".")?
+                if std.sys.Env.var("GIVEN_AI") is .Some(c) {
+                    if !c.trim().is_empty() {
+                        s.ais = [Named { name: "default", command: c.trim(), at_once: AT_ONCE, theirs: false }]
+                        s.pools = []
+                        s.roles = []
+                    }
+                }
+                note("ai", s.ai_json(own_config()), s.shown())
+                return 0
+            }
+            if words.contains("--acp") || words.contains("--command") {
+                let (cmd, model, is_acp) = ("", "", false)
+                let i: u64 = 1
+                while i < words.len() {
+                    if words[i] == "--acp" && i + 1 < words.len() { cmd = words[i + 1].clone(); is_acp = true; i += 2 }
+                    else if words[i] == "--command" && i + 1 < words.len() { cmd = words[i + 1].clone(); is_acp = false; i += 2 }
+                    else if words[i] == "--model" && i + 1 < words.len() { model = words[i + 1].clone(); i += 2 }
+                    else { fail Stopped { why: "Use: given ai --acp 'command' [--model 'name']  or  given ai --command 'command'" } }
+                }
+                if cmd.trim().is_empty() { fail Stopped { why: "Use: given ai --acp 'command' [--model 'name']  or  given ai --command 'command'" } }
+                save_ai(cmd, is_acp, model)?
+                tell("From now on, Given asks${if is_acp { " (ACP)" } else { "" }}: $cmd${if model.is_empty() { "" } else { " ($model)" }}")
+                return 0
+            }
             std.sys.Fs.make_dir_all(folder(ai_file()))?
             std.sys.write_text(ai_file(), words[1])?
             let s = settings(".")?
@@ -156,4 +190,23 @@ fn check_app(mut s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs
     if late.is_empty() { return code }
     tell("\nBut that is the app from before $late, and nothing here says if it does what is written there now. First: given build")
     1
+}
+
+/// Launches Given Studio (an external plugin program, by default "given-studio", or GIVEN_STUDIO),
+/// passing this Given binary via GIVEN_PROGRAM and forwarding any folder, file, or options.
+fn launch_studio(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let bin = (std.sys.Env.var("GIVEN_STUDIO") ?? "").trim()
+    if bin.is_empty() { bin = "given-studio" }
+    let prog = own_program()?
+    let script = "GIVEN_PROGRAM=${in_quotes(prog)} exec ${in_quotes(bin)}${std.text.join(args.map { a => " ${in_quotes(a)}" }, "")}"
+    let child = std.sys.spawn_io(shell(script, "", .None, 0), std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
+    match std.sys.IoChild.close_exit(move child)? {
+        .Code { code } => {
+            if code == 127 {
+                fail Stopped { why: "Given Studio ($bin) is not installed or not in your PATH. See https://given.vibes.dev/docs/studio.html to install it." }
+            }
+            code
+        }
+        _ => 1
+    }
 }

@@ -35,6 +35,7 @@ Before anything is added, the first question is which of the three it is. If it 
 ## 1. You write Given
 
 - An app starts at `main.given`. It links to a file for every piece: a page, a component, an endpoint, a feature. Those can link to more.
+- `given init` starts a new app with you: if no AI is set up yet, it asks how your AI connects (an ACP agent or a command) and saves it; then it asks you to describe the app in your own words, asks a few design questions with choices to pick from, shows the `.given` files it would write, and writes them once you say yes. It works with `--json` as well, so a studio or another program can run the same flow.
 - The sentences are ordinary. There is no list of allowed ones to learn.
 - The files also say what the app is made with and what it runs on: languages, tools, how it runs, how it is tried, and which secrets it needs. That can be in `main.given` for everything, or in the file of one piece for only that piece. The nearest file wins.
 - "For example, …" says what has to happen in one case.
@@ -152,7 +153,7 @@ Given is a program of Windows itself there, and does the same as elsewhere. What
 ## 6. You steer
 
 - **Given Studio** opens the app that was built. You click something, write a comment, and the comment becomes a change in the Given. You see that change, and then it builds again.
-  - The studio is a plugin, in `plugins/studio`, because Given doesn't know what a browser is. `given-studio` opens it in Vibes Desktop, as a Vessel plugin that it adds itself, and in an ordinary browser.
+  - The studio is a plugin, in `plugins/studio`, because Given doesn't know what a browser is. `given studio` starts it (launching `given-studio` with the current `given` program): with no argument it lets you choose or create a project; with a folder or `.given` file (`given studio ~/dinner` or `given studio ~/dinner/main.given`) it opens it directly. If no AI is configured yet, the studio sets that up first; if the folder has no `main.given`, the studio runs the interactive `given init` design flow. It opens in Vibes Desktop as a Vessel plugin, or in an ordinary browser with `--browser`.
   - It uses Given the way any program can, with `--json`, which is described below. What it knows about pointing at things stays in the studio.
 - You can always edit the Given yourself, or the code. Code you changed is yours: it is checked like any other, and AI leaves it alone until you say otherwise with `given take`.
 - You can link your own code as a piece from the start.
@@ -213,7 +214,7 @@ pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in
 - When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.
 - `[plugins]` has `from`, a list of places where `given add NAME` looks. `[plugin.NAME]` in a project is written by `given add`, and says where that one came from.
-- `given ai 'the command'` is the short way when there is only one AI. `given ai` shows who is asked for what. `GIVEN_AI` is for one time, and for everything.
+- `given ai 'the command'` is the short way when there is only one AI; `given ai --acp 'the command'` (with optional `--model 'name'`) saves an ACP agent to your settings. `given ai` shows who is asked for what. `GIVEN_AI` is for one time, and for everything.
 - What the project says counts more than your own settings, but an AI that you named is yours, and a project can't put another in its place. It can't raise your limits on questions, time and money, or take away a stop that you want either. When a project names a command, you see it and say yes before it runs.
 - What you said yes to is kept in your own folder and not in the project, so a project that you got from somebody can't bring a yes with it.
 - `--yes` is for when nobody is there: no questions, and no stops.
@@ -260,6 +261,7 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 | `{"versions": [{"version": "7-3fa9c1d2ab77c0", "now": true}]}` | with `given publish back`: what is there. `now` is what people get |
 | `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}], "not_checked": ["how it looks on paper"]}}` | after the checks were tried |
 | `{"looks": [{"says", "shot": "a picture, when there is one"}]}` | what only a person can judge |
+| `{"ai": {"configured": true, "default": "main", "config": "/path/config.toml", "ais": [{"name", "command", "acp", "model", "theirs"}]}}` | with `given ai --json`: which AIs are set up |
 | `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |
 
 `given change 'words' --pointing-at 'what it was'` says, in plain words, what in the app somebody means. It is any text: a button, a line in a terminal, a moment in a game. Given hands it to the AI and doesn't look into it.

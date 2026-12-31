@@ -1,7 +1,12 @@
 // The way to a running studio, for the page that it serves itself and for a window in another program.
 import type { State } from '../host/state.ts'
 
-export interface Link { ask(what: string, o?: unknown): Promise<string>; shot(of: string): Promise<string>; close(): void }
+export interface Link {
+  ask(what: string, o?: unknown): Promise<string>
+  query<T = Record<string, unknown>>(what: string, o?: unknown): Promise<{ data?: T; why?: string }>
+  shot(of: string): Promise<string>
+  close(): void
+}
 
 /** The address as given-studio shows it, with the secret after the #. Only ever on this computer: what is typed in the panel becomes code there. */
 export function readAddress(s: string): { origin: string; secret: string } | null {
@@ -42,6 +47,13 @@ export function connect(address: { origin: string; secret: string }, news: (s: S
         const r = await fetch(`${address.origin}/api/${what}`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(o) })
         return r.ok ? '' : ((await r.json()).why ?? 'That didn’t work.')
       } catch { return 'The studio doesn’t answer.' }
+    },
+    async query<T = Record<string, unknown>>(what: string, o = {}) {
+      try {
+        const r = await fetch(`${address.origin}/api/${what}`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(o) })
+        const body = await r.json()
+        return r.ok ? { data: body as T } : { why: body.why ?? 'That didn’t work.' }
+      } catch { return { why: 'The studio doesn’t answer.' } }
     },
     async shot(of) {
       const r = await fetch(`${address.origin}/api/shot?of=${encodeURIComponent(of)}`, { headers })

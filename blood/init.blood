@@ -1,0 +1,161 @@
+namespace given
+
+// "given init": starts a new app interactively. If no AI is set up yet, sets up an ACP agent or command first; then asks the
+// person to describe the app in their own words, walks through concrete design questions with selectable options, shows the
+// Given files that would be written, and writes them once they say yes.
+
+const INIT_SYSTEM: str = "You help somebody design a new app in Given: plain-language files that describe what an app does, starting at main.given. Write simply, clearly and concretely, in the author's own voice. Answer only with JSON."
+
+const INIT_QUESTIONS_HOW: str = r##"Somebody wants to start a new app and described it below. Before writing their Given files, ask 3 to 5 short, concrete design questions whose answers will shape what the app is and how it works.
+
+Answer with JSON:
+{ "ask": [{ "question": "one short, plain question", "suggest": ["a likely answer in a few words", "another option", "a third option"] }] }
+
+- Focus on choices that make a real difference: how people use it (web page, terminal command, API, desktop tool), who can use or see it, what it remembers, core actions, and key limits or edge cases.
+- Keep each question short and plain. The author may not be a programmer.
+- Give 2 to 4 concrete choices in "suggest", the simplest or most likely one first.
+- Ask at most 5 questions, most important first. If the description is already completely specific, ask fewer or an empty list."##
+
+const INIT_DRAFT_HOW: str = r##"Turn the author's description and design choices into clean Given files for a new app, starting at main.given.
+
+Answer with JSON:
+{
+  "new": [
+    { "file": "main.given", "text": "# App name\n\n..." }
+  ]
+}
+
+- Start with a main.given file that clearly states what the app is, who uses it, what it keeps, and links to separate .given files (like ./feature.given) when the app naturally has distinct pieces. Small apps can stay in main.given alone.
+- Write plain, concrete, testable sentences in the author's language and style. Include at least one "For example, ..." sentence where helpful.
+- Only include choices the author asked for or agreed to. Do not invent unnecessary infrastructure or tools unless the author asked for them.
+- Every relative link (like ./piece.given) in any file must match another file in "new".
+- Never put files under plugins/."##
+
+/// Extracts proposed new files from the AI's JSON answer.
+fn draft_in(v: std.json.Value) -> Vec<Source> {
+    list(v, "new").map { n => Source { path: tidy(text(n, "file")), text: text(n, "text") } }
+}
+
+/// Checks everything that can't be written for a new project.
+fn draft_wrong(root: str, files: Vec<Source>) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    if files.is_empty() { out.push("No files were returned. Include at least main.given."); return out }
+    if !(files.any { f => f.path == "main.given" }) { out.push("main.given is missing. Every app starts at main.given.") }
+    let seen: Vec<str> = []
+    for f in files {
+        if !safe_path(f.path) || !f.path.ends_with(".given") { out.push("\"${f.path}\" can't be the path of a Given file.") }
+        if f.path.starts_with("plugins/") { out.push("${f.path} can't be under plugins/.") }
+        if f.text.trim().is_empty() { out.push("${f.path} is empty.") }
+        if seen.contains(f.path) { out.push("${f.path} is listed twice.") }
+        seen.push(f.path.clone())
+        if !root.is_empty() && (std.sys.Fs.exists("$root/${f.path}") ?? false) { out.push("${f.path} is there already.") }
+    }
+    for f in files {
+        for l in links_in(f) {
+            if l.starts_with("..") { out.push("${f.path} links to $l, which is outside the folder.") }
+            else if !(files.any { x => x.path == l }) { out.push("${f.path} links to $l, which is not in \"new\".") }
+        }
+    }
+    out
+}
+
+/// Interactive setup of an AI/ACP integration when none is configured yet.
+fn setup_ai_if_missing(root: str, how: How) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let has_env = !(std.sys.Env.var("GIVEN_AI") ?? "").trim().is_empty()
+    let s = settings(root)?
+    if has_env || !s.who("default").uses.is_empty() { return }
+    if how.yes { fail Stopped { why: NO_AI.clone() } }
+    tell("No AI is configured yet. Let's set up your AI or ACP integration first.")
+    let kind = answer_to("How does your AI connect?", "", ["ACP agent (an agent command that speaks ACP)", "Command (reads a question, writes an answer)"])? ?? { fail Stopped { why: NO_AI.clone() } }
+    if kind.is_empty() { fail Stopped { why: NO_AI.clone() } }
+    let is_acp = kind.starts_with("ACP") || kind.starts_with("acp")
+    let cmd = answer_to(if is_acp { "What command starts your ACP agent?" } else { "What command should Given run? It reads a question and writes an answer." }, "", [])? ?? { fail Stopped { why: NO_AI.clone() } }
+    if cmd.trim().is_empty() { fail Stopped { why: "No AI command was given." } }
+    let model = if is_acp {
+        answer_to("Which model should it use? Leave empty for the agent's default.", "", [])? ?? ""
+    } else { "" }
+    save_ai(cmd, is_acp, model)?
+    tell("Saved AI settings in ${own_config()}.")
+}
+
+/// Interactive project initialization: AI setup -> description -> design questions -> drafted Given files.
+fn init_app(root: str, initial: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if std.sys.Fs.exists("$root/main.given")? {
+        fail Stopped { why: "There is already a main.given here. To change it: given change '...'. To build it: given build" }
+    }
+    setup_ai_if_missing(root, how)?
+    let about = initial.trim()
+    if about.is_empty() {
+        if how.yes { fail Stopped { why: "Describe what you want to build: given init 'your app description'" } }
+        about = (answer_to("Describe the app you want to build, in your own words.", "", [])? ?? "").trim()
+        if about.is_empty() { fail Stopped { why: "Nothing was described, so nothing was written." } }
+    }
+    let ai = ai_for(root, how)?
+    let design: Vec<Answered> = []
+    if !how.yes {
+        tell("Thinking through design questions for your app.")
+        let q = Question { to: "design questions", role: "spec", system: INIT_SYSTEM.clone(), asks: "$INIT_QUESTIONS_HOW\n\nWhat the author wants to build:\n$about", is_quick: true }
+        let raw = ai.ask(q)?
+        if json_in(raw) is .Some(v) {
+            let asks: Vec<(str, str, Vec<str>)> = list(v, "ask")
+                .filter { a => !text(a, "question").is_empty() }
+                .map { a => ("", text(a, "question"), texts(a, "suggest")) }
+            if !asks.is_empty() {
+                tell("${counted(asks.len(), "design question")} to shape your app. Pick an option, write your own answer, or leave it empty to let Given choose.")
+                if ai.ask_them(asks)? is .Some(said) {
+                    for a in said { design.push(a.clone()) }
+                }
+            }
+        } else {
+            ai.forget(q)
+        }
+        if answer_to("Anything else to add before I draft your Given files? Leave empty to continue.", "", [])? is .Some(extra) {
+            if !extra.trim().is_empty() {
+                design.push(Answered { at: "", question: "Anything else to add?", answer: extra.trim() })
+            }
+        }
+    }
+    let notes = if design.is_empty() { "" } else {
+        "\n\nDesign choices from the author:\n${std.text.join(design.map { a => "- ${a.question} -> ${if a.answer.is_empty() { "(you choose)" } else { a.answer }}" }, "\n")}"
+    }
+    tell("Drafting your Given files.")
+    let dq = Question { to: "the Given files", role: "change", system: INIT_SYSTEM.clone(), asks: "$INIT_DRAFT_HOW\n\nWhat the author wants to build:\n$about$notes" }
+    for _i in 0..4 {
+        let said = ai.ask(dq)?
+        let v = json_in(said) ?? {
+            dq.asks.push("\n\nYour last answer was not readable JSON. Answer again with only the JSON.")
+            continue
+        }
+        let files = draft_in(v)
+        let wrong = draft_wrong(root, files)
+        if !wrong.is_empty() {
+            dq.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again.")
+            continue
+        }
+        shown([], [], files)
+        if !how.yes && !ai.agreed("Write these files?", "change")? {
+            tell("Nothing was written.")
+            return 1
+        }
+        for f in files {
+            let to = "$root/${f.path}"
+            let dir = folder(to)
+            if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
+            std.sys.write_text(to, if f.text.ends_with("\n") { f.text.clone() } else { "${f.text}\n" })?
+        }
+        tell("Wrote ${counted(files.len(), "file")}: ${std.text.join(files.map { f => f.path.clone() }, ", ")}.\nNext: given build (or given studio)")
+        return 0
+    }
+    fail Stopped { why: "The AI didn't manage to draft valid Given files. Try describing the app in a few different words." }
+}
+
+test "init draft validation catches missing main, bad paths, plugins and broken links" {
+    provide { std.sys.Host } {
+        assert !draft_wrong("", []).is_empty()
+        let ok = draft_in(json_in("{\"new\":[{\"file\":\"main.given\",\"text\":\"# App\\nSee ./sub.given.\"},{\"file\":\"sub.given\",\"text\":\"# Sub\\nDoes things.\"}]}") ?? .Null)
+        assert draft_wrong("", ok).is_empty()
+        let bad = draft_in(json_in("{\"new\":[{\"file\":\"main.given\",\"text\":\"See ./missing.given.\"},{\"file\":\"../escape.given\",\"text\":\"x\"},{\"file\":\"plugins/a.given\",\"text\":\"x\"}]}") ?? .Null)
+        let errs = draft_wrong("", bad)
+        assert errs.len() >= 3
+    }
+}

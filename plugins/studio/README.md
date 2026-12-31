@@ -4,12 +4,15 @@ You see the app that Given made. You click on something, write what should be di
 
 ```sh
 npm install -g https://github.com/vibesdotdev/given-lang/releases/latest/download/given-studio.tgz
-given-studio ~/dinner                  # a folder with a main.given, that was built once
+given studio                           # pick an existing project or create a new one
+given studio ~/dinner                  # open a folder, or a specific .given file
 ```
+
+If no AI is configured yet, Given Studio opens the AI / ACP setup screen first. If the chosen folder has no `main.given`, it starts the interactive design flow (`given init`) to describe your app and write your Given files.
 
 It opens in a window of Vibes Desktop, with its own name and icon. When you have [Vibes](https://vibes.dev) and not the desktop, it installs the desktop. Without Vibes it says how to get it.
 
-It always shows an address too, which you can open in your browser. With `given-studio --browser ~/dinner` it only does that, and leaves the desktop alone.
+It always shows an address too, which you can open in your browser. With `given studio --browser` (or `given-studio --browser ~/dinner`) it only does that, and leaves the desktop alone.
 
 It needs Node 22 or later, and [Given](https://given.vibes.dev). `GIVEN_PROGRAM` is the path of another `given` than the one that is installed.
 
